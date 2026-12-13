@@ -276,7 +276,8 @@ impl WatcherEngine {
                         break;
                     }
                     maybe_path = rx_ev.recv() => {
-                        let Some(changed_path) = maybe_path else { break; };
+                        let Some(raw_changed_path) = maybe_path else { break; };
+                        let changed_path = crate::platform::normalize_path(&raw_changed_path);
 
                         // Ignore noisy build/dependency directories unless inside `.git`
                         if should_ignore_changed_path(&changed_path, &exclusions_arc) {
@@ -287,10 +288,10 @@ impl WatcherEngine {
                         let matched: Vec<WatchedTarget> = targets
                             .iter()
                             .filter(|t| {
-                                changed_path.starts_with(&t.git_dir)
-                                    || changed_path.starts_with(&t.common_git_dir)
+                                path_starts_with(&changed_path, &t.git_dir)
+                                    || path_starts_with(&changed_path, &t.common_git_dir)
                                     || (tier2_ids.contains(&t.repo_id)
-                                        && changed_path.starts_with(&t.root_path))
+                                        && path_starts_with(&changed_path, &t.root_path))
                             })
                             .cloned()
                             .collect();
@@ -345,6 +346,19 @@ impl WatcherEngine {
         }
 
         Ok(())
+    }
+}
+
+fn path_starts_with(path: &Path, base: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let p = path.to_string_lossy().to_lowercase();
+        let b = base.to_string_lossy().to_lowercase();
+        p == b || p.starts_with(&format!("{b}\\")) || p.starts_with(&format!("{b}/"))
+    }
+    #[cfg(not(windows))]
+    {
+        path.starts_with(base)
     }
 }
 
@@ -416,12 +430,15 @@ mod tests {
         assert!(st.total_watched_git >= 1);
         assert!(st.active_workspace_watches >= 1);
 
+        // Give OS watcher background thread (e.g. ReadDirectoryChangesW on Windows) a moment to register
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
         // Trigger a real file change in watched workspace
         std::fs::write(repo_dir.join("a.txt"), "v1\nv2\n").unwrap();
 
-        // Wait up to 3.5s for debounce + sync
+        // Wait up to 10s for debounce + git inspection on slower CI VMs
         let mut detected = false;
-        for _ in 0..14 {
+        for _ in 0..40 {
             tokio::time::sleep(Duration::from_millis(250)).await;
             let summary = db.get_repository_summary(&repo_id).unwrap();
             if summary.status.unstaged_count > 0 {
