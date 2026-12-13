@@ -1,0 +1,80 @@
+/* View Transitions API: Anchor Circular Ripple Theme Switch */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* Tactile Apple-style immediate press feedback */
+.gp-pressable {
+  transition: transform 100ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out,
+    opacity 140ms ease-out;
+}
+
+.gp-pressable:active {
+  transform: scale(0.97);
+}
+
+/* Symmetric Drawer Slide (Right -> Right) */
+.gp-drawer-enter-active,
+.gp-drawer-leave-active {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease-out;
+}
+
+.gp-drawer-enter-from,
+.gp-drawer-leave-to {
+  transform: translateX(24px);
+  opacity: 0;
+}
+
+/* Dialog / Command Palette Fade + Scale */
+.gp-modal-enter-active,
+.gp-modal-leave-active {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease-out;
+}
+
+.gp-modal-enter-from,
+.gp-modal-leave-to {
+  transform: scale(0.97) translateY(-6px);
+  opacity: 0;
+}
+
+/* Subtle view switch cross-fade */
+.gp-view-enter-active,
+.gp-view-leave-active {
+  transition: opacity 150ms ease-out, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gp-view-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.gp-view-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gp-pressable,
+  .gp-drawer-enter-active,
+  .gp-drawer-leave-active,
+  .gp-modal-enter-active,
+  .gp-modal-leave-active,
+  .gp-view-enter-active,
+  .gp-view-leave-active {
+    transition-duration: 0.01ms !important;
+  }
+}

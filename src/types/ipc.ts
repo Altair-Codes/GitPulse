@@ -1,0 +1,338 @@
+export type RepoType =
+  | "normal"
+  | "worktree"
+  | "submodule"
+  | "nested"
+  | "bare"
+  | "unborn";
+
+export interface WorkspaceFileItem {
+  path: string;
+  state: "staged" | "unstaged" | "untracked" | "conflicted";
+  statusCode: string;
+}
+
+export interface RepoGroup {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  sortOrder: number;
+  createdAt: string;
+  repoCount: number;
+}
+
+export interface RepoStatus {
+  repositoryId: string;
+  currentBranch: string | null;
+  headOid: string | null;
+  isDetached: boolean;
+  upstreamBranch: string | null;
+  aheadCount: number;
+  behindCount: number;
+  stagedCount: number;
+  unstagedCount: number;
+  untrackedCount: number;
+  conflictedCount: number;
+  isMerging: boolean;
+  isRebasing: boolean;
+  isCherryPicking: boolean;
+  lastFetchAt: string | null;
+  latestCommitHash: string | null;
+  latestCommitMessage: string | null;
+  latestCommitAuthor: string | null;
+  workspaceItems: WorkspaceFileItem[];
+  updatedAt: string;
+}
+
+export interface RepoSummary {
+  id: string;
+  name: string;
+  rootPath: string;
+  gitDir: string;
+  commonGitDir: string;
+  repoType: RepoType;
+  remoteUrlSanitized: string | null;
+  groupId: string | null;
+  groupName: string | null;
+  isFavorite: boolean;
+  isPinned: boolean;
+  isMissing: boolean;
+  isAccessible: boolean;
+  accessError: string | null;
+  lastCommitAt: string | null;
+  lastActivityAt: string | null;
+  lastModifiedAt: string | null;
+  lastScannedAt: string;
+  watchTier: string;
+  status: RepoStatus;
+  worktreeCount: number;
+  branchCount: number;
+}
+
+export interface BranchItem {
+  id: string;
+  repositoryId: string;
+  repositoryName: string | null;
+  name: string;
+  isRemote: boolean;
+  isCurrent: boolean;
+  upstream: string | null;
+  headOid: string | null;
+  ahead: number;
+  behind: number;
+  lastCommitAt: string | null;
+  lastCommitSubject: string | null;
+  agentHint: string | null;
+}
+
+export interface CommitItem {
+  id: string;
+  repositoryId: string;
+  repositoryName: string;
+  commonGitDir: string;
+  commitHash: string;
+  shortHash: string;
+  authorName: string;
+  authorEmail: string;
+  authoredAt: string;
+  committedAt: string;
+  subject: string;
+  body: string;
+  branchHint: string | null;
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+  sourceHint: string | null;
+}
+
+export interface CommitFileItem {
+  id: string;
+  commitId: string;
+  filePath: string;
+  status: string;
+  insertions: number;
+  deletions: number;
+}
+
+export interface CommitDetail {
+  commit: CommitItem;
+  files: CommitFileItem[];
+}
+
+export interface DiffPayload {
+  commitHash: string;
+  filePath: string | null;
+  diffText: string;
+  truncated: boolean;
+}
+
+export interface GitEventItem {
+  id: string;
+  repositoryId: string;
+  repositoryName: string;
+  eventType: string;
+  refName: string | null;
+  commitHash: string | null;
+  summary: string;
+  occurredAt: string;
+}
+
+export interface WorktreeItem {
+  id: string;
+  repositoryId: string;
+  commonGitDir: string;
+  worktreePath: string;
+  branch: string | null;
+  headOid: string | null;
+  isMain: boolean;
+  isDetached: boolean;
+  isBare: boolean;
+  isLocked: boolean;
+  isPrunable: boolean;
+  dirtyCount: number;
+  agentHint: string | null;
+  updatedAt: string;
+}
+
+export interface WorktreeGroup {
+  commonGitDir: string;
+  repositoryId: string;
+  repositoryName: string;
+  items: WorktreeItem[];
+}
+
+export interface RepoDetail {
+  summary: RepoSummary;
+  branches: BranchItem[];
+  recentCommits: CommitItem[];
+  worktrees: WorktreeItem[];
+  recentEvents: GitEventItem[];
+}
+
+export interface DashboardSummary {
+  totalRepositories: number;
+  todayCommits: number;
+  dirtyRepositories: number;
+  unpushedRepositories: number;
+  anomalyRepositories: number;
+  activeWorktrees: number;
+  recentRepositories: RepoSummary[];
+}
+
+export interface RepoListQuery {
+  search?: string | null;
+  groupId?: string | null;
+  statusFilter?: string | null;
+  repoType?: string | null;
+  sortBy?: "last_commit_at" | "last_activity_at" | "last_modified_at" | "name";
+  limit?: number | null;
+}
+
+export interface TimelineQuery {
+  search?: string | null;
+  repositoryId?: string | null;
+  branch?: string | null;
+  author?: string | null;
+  onlyLocalUnpushed?: boolean;
+  rangeDays?: number | null;
+  limit?: number;
+  offset?: number;
+}
+
+export interface TimelinePage {
+  items: CommitItem[];
+  total: number;
+  hasMore: boolean;
+}
+
+export interface BranchQuery {
+  search?: string | null;
+  filter?: "all" | "ahead" | "behind" | "no_upstream" | "agent";
+  includeRemote?: boolean;
+}
+
+export interface PendingOverview {
+  dirty: RepoSummary[];
+  unpushed: RepoSummary[];
+  anomalies: RepoSummary[];
+}
+
+export interface DailyCommitPoint {
+  date: string;
+  commits: number;
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+}
+
+export interface RepoActivityStat {
+  repositoryId: string;
+  repositoryName: string;
+  commits: number;
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+}
+
+export interface StatisticsSummary {
+  days: number;
+  activeProjects: number;
+  totalCommits: number;
+  totalFilesChanged: number;
+  totalInsertions: number;
+  totalDeletions: number;
+  dailySeries: DailyCommitPoint[];
+  topRepositories: RepoActivityStat[];
+}
+
+export interface ScanPath {
+  id: string;
+  path: string;
+  enabled: boolean;
+  maxDepth: number;
+  createdAt: string;
+}
+
+export interface SuggestedScanPath {
+  path: string;
+  label: string;
+  exists: boolean;
+  recommended: boolean;
+}
+
+export interface ScanExclusion {
+  id: string;
+  pattern: string;
+  isDefault: boolean;
+  enabled: boolean;
+}
+
+export interface ScanResult {
+  scannedDirs: number;
+  discoveredRepos: number;
+  skippedInaccessible: number;
+  markedMissing: number;
+  durationMs: number;
+}
+
+export interface FetchResult {
+  repositoryId: string;
+  success: boolean;
+  message: string;
+  lastFetchAt: string | null;
+}
+
+export interface WatcherStatus {
+  paused: boolean;
+  totalWatchedGit: number;
+  activeWorkspaceWatches: number;
+  lastSyncAt: string | null;
+  pollIntervalSecs: number;
+}
+
+export type ThemeMode = "system" | "light" | "dark";
+export type VibrancyMode = "auto" | "enabled" | "disabled";
+
+export interface PlatformCapabilities {
+  os: string;
+  supportsVibrancy: boolean;
+  reduceTransparency: boolean;
+  vibrancyActive: boolean;
+  gitAvailable: boolean;
+  gitVersion: string | null;
+}
+
+export interface ExternalTool {
+  id: string;
+  name: string;
+  kind: "file_manager" | "terminal" | "ide" | "ai_cli";
+  available: boolean;
+  executable: string | null;
+}
+
+export interface AppSettings {
+  theme: ThemeMode;
+  vibrancyMode: VibrancyMode;
+  pollIntervalSecs: number;
+  debounceMs: number;
+  activeWorkspaceLimit: number;
+  closeToTray: boolean;
+  launchAtLogin: boolean;
+  notificationsEnabled: boolean;
+  doNotDisturb: boolean;
+  notifyOnCommit: boolean;
+  notifyOnBranchChange: boolean;
+  notifyOnAnomaly: boolean;
+  preferredTerminal: string;
+  preferredIde: string;
+  customCliCommand: string;
+  onboardingCompleted: boolean;
+}
+
+export interface ScanProgressPayload {
+  phase: string;
+  scannedDirs: number;
+  foundRepos: number;
+  currentPath: string;
+}

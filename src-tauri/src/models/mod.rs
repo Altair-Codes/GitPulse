@@ -1,0 +1,449 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RepoType {
+    Normal,
+    Worktree,
+    Submodule,
+    Nested,
+    Bare,
+    Unborn,
+}
+
+impl RepoType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            RepoType::Normal => "normal",
+            RepoType::Worktree => "worktree",
+            RepoType::Submodule => "submodule",
+            RepoType::Nested => "nested",
+            RepoType::Bare => "bare",
+            RepoType::Unborn => "unborn",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Self {
+        match s {
+            "worktree" => RepoType::Worktree,
+            "submodule" => RepoType::Submodule,
+            "nested" => RepoType::Nested,
+            "bare" => RepoType::Bare,
+            "unborn" => RepoType::Unborn,
+            _ => RepoType::Normal,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceFileItem {
+    pub path: String,
+    pub state: String, // staged | unstaged | untracked | conflicted
+    pub status_code: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoGroup {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub icon: String,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub repo_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoStatus {
+    pub repository_id: String,
+    pub current_branch: Option<String>,
+    pub head_oid: Option<String>,
+    pub is_detached: bool,
+    pub upstream_branch: Option<String>,
+    pub ahead_count: i64,
+    pub behind_count: i64,
+    pub staged_count: i64,
+    pub unstaged_count: i64,
+    pub untracked_count: i64,
+    pub conflicted_count: i64,
+    pub is_merging: bool,
+    pub is_rebasing: bool,
+    pub is_cherry_picking: bool,
+    pub last_fetch_at: Option<String>,
+    pub latest_commit_hash: Option<String>,
+    pub latest_commit_message: Option<String>,
+    pub latest_commit_author: Option<String>,
+    pub workspace_items: Vec<WorkspaceFileItem>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoSummary {
+    pub id: String,
+    pub name: String,
+    pub root_path: String,
+    pub git_dir: String,
+    pub common_git_dir: String,
+    pub repo_type: RepoType,
+    pub remote_url_sanitized: Option<String>,
+    pub group_id: Option<String>,
+    pub group_name: Option<String>,
+    pub is_favorite: bool,
+    pub is_pinned: bool,
+    pub is_missing: bool,
+    pub is_accessible: bool,
+    pub access_error: Option<String>,
+    pub last_commit_at: Option<String>,
+    pub last_activity_at: Option<String>,
+    pub last_modified_at: Option<String>,
+    pub last_scanned_at: String,
+    pub watch_tier: String,
+    pub status: RepoStatus,
+    pub worktree_count: i64,
+    pub branch_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchItem {
+    pub id: String,
+    pub repository_id: String,
+    pub repository_name: Option<String>,
+    pub name: String,
+    pub is_remote: bool,
+    pub is_current: bool,
+    pub upstream: Option<String>,
+    pub head_oid: Option<String>,
+    pub ahead: i64,
+    pub behind: i64,
+    pub last_commit_at: Option<String>,
+    pub last_commit_subject: Option<String>,
+    pub agent_hint: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitItem {
+    pub id: String,
+    pub repository_id: String,
+    pub repository_name: String,
+    pub common_git_dir: String,
+    pub commit_hash: String,
+    pub short_hash: String,
+    pub author_name: String,
+    pub author_email: String,
+    pub authored_at: String,
+    pub committed_at: String,
+    pub subject: String,
+    pub body: String,
+    pub branch_hint: Option<String>,
+    pub files_changed: i64,
+    pub insertions: i64,
+    pub deletions: i64,
+    pub source_hint: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitFileItem {
+    pub id: String,
+    pub commit_id: String,
+    pub file_path: String,
+    pub status: String,
+    pub insertions: i64,
+    pub deletions: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitDetail {
+    pub commit: CommitItem,
+    pub files: Vec<CommitFileItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffPayload {
+    pub commit_hash: String,
+    pub file_path: Option<String>,
+    pub diff_text: String,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitEventItem {
+    pub id: String,
+    pub repository_id: String,
+    pub repository_name: String,
+    pub event_type: String,
+    pub ref_name: Option<String>,
+    pub commit_hash: Option<String>,
+    pub summary: String,
+    pub occurred_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeItem {
+    pub id: String,
+    pub repository_id: String,
+    pub common_git_dir: String,
+    pub worktree_path: String,
+    pub branch: Option<String>,
+    pub head_oid: Option<String>,
+    pub is_main: bool,
+    pub is_detached: bool,
+    pub is_bare: bool,
+    pub is_locked: bool,
+    pub is_prunable: bool,
+    pub dirty_count: i64,
+    pub agent_hint: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeGroup {
+    pub common_git_dir: String,
+    pub repository_id: String,
+    pub repository_name: String,
+    pub items: Vec<WorktreeItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoDetail {
+    pub summary: RepoSummary,
+    pub branches: Vec<BranchItem>,
+    pub recent_commits: Vec<CommitItem>,
+    pub worktrees: Vec<WorktreeItem>,
+    pub recent_events: Vec<GitEventItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DashboardSummary {
+    pub total_repositories: i64,
+    pub today_commits: i64,
+    pub dirty_repositories: i64,
+    pub unpushed_repositories: i64,
+    pub anomaly_repositories: i64,
+    pub active_worktrees: i64,
+    pub recent_repositories: Vec<RepoSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoListQuery {
+    pub search: Option<String>,
+    pub group_id: Option<String>,
+    pub status_filter: Option<String>, // all | dirty | unpushed | anomaly | favorite | missing
+    pub repo_type: Option<String>,
+    pub sort_by: Option<String>,       // last_commit_at | last_activity_at | last_modified_at | name
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelineQuery {
+    pub search: Option<String>,
+    pub repository_id: Option<String>,
+    pub branch: Option<String>,
+    pub author: Option<String>,
+    pub only_local_unpushed: Option<bool>,
+    pub range_days: Option<i64>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelinePage {
+    pub items: Vec<CommitItem>,
+    pub total: i64,
+    pub has_more: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventQuery {
+    pub repository_id: Option<String>,
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchQuery {
+    pub search: Option<String>,
+    pub filter: Option<String>, // all | ahead | behind | no_upstream | agent
+    pub include_remote: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingOverview {
+    pub dirty: Vec<RepoSummary>,
+    pub unpushed: Vec<RepoSummary>,
+    pub anomalies: Vec<RepoSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyCommitPoint {
+    pub date: String,
+    pub commits: i64,
+    pub files_changed: i64,
+    pub insertions: i64,
+    pub deletions: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoActivityStat {
+    pub repository_id: String,
+    pub repository_name: String,
+    pub commits: i64,
+    pub files_changed: i64,
+    pub insertions: i64,
+    pub deletions: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatisticsSummary {
+    pub days: i64,
+    pub active_projects: i64,
+    pub total_commits: i64,
+    pub total_files_changed: i64,
+    pub total_insertions: i64,
+    pub total_deletions: i64,
+    pub daily_series: Vec<DailyCommitPoint>,
+    pub top_repositories: Vec<RepoActivityStat>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanPath {
+    pub id: String,
+    pub path: String,
+    pub enabled: bool,
+    pub max_depth: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestedScanPath {
+    pub path: String,
+    pub label: String,
+    pub exists: bool,
+    pub recommended: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanExclusion {
+    pub id: String,
+    pub pattern: String,
+    pub is_default: bool,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanResult {
+    pub scanned_dirs: usize,
+    pub discovered_repos: usize,
+    pub skipped_inaccessible: usize,
+    pub marked_missing: usize,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FetchResult {
+    pub repository_id: String,
+    pub success: bool,
+    pub message: String,
+    pub last_fetch_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatcherStatus {
+    pub paused: bool,
+    pub total_watched_git: usize,
+    pub active_workspace_watches: usize,
+    pub last_sync_at: Option<String>,
+    pub poll_interval_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformCapabilities {
+    pub os: String,
+    pub supports_vibrancy: bool,
+    pub reduce_transparency: bool,
+    pub vibrancy_active: bool,
+    pub git_available: bool,
+    pub git_version: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalTool {
+    pub id: String,
+    pub name: String,
+    pub kind: String, // file_manager | terminal | ide | ai_cli
+    pub available: bool,
+    pub executable: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub theme: String,                // system | light | dark
+    pub vibrancy_mode: String,        // auto | enabled | disabled
+    pub poll_interval_secs: u64,      // default 60
+    pub debounce_ms: u64,             // default 700
+    pub active_workspace_limit: usize, // default 30
+    pub close_to_tray: bool,          // default true
+    pub launch_at_login: bool,        // default false
+    pub notifications_enabled: bool,  // default true
+    pub do_not_disturb: bool,         // default false
+    pub notify_on_commit: bool,       // default true
+    pub notify_on_branch_change: bool,// default true
+    pub notify_on_anomaly: bool,      // default true
+    pub preferred_terminal: String,   // auto or tool id
+    pub preferred_ide: String,        // auto or tool id
+    pub custom_cli_command: String,   // e.g. "codex"
+    pub onboarding_completed: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: "system".to_string(),
+            vibrancy_mode: "auto".to_string(),
+            poll_interval_secs: 60,
+            debounce_ms: 700,
+            active_workspace_limit: 30,
+            close_to_tray: true,
+            launch_at_login: false,
+            notifications_enabled: true,
+            do_not_disturb: false,
+            notify_on_commit: true,
+            notify_on_branch_change: true,
+            notify_on_anomaly: true,
+            preferred_terminal: "auto".to_string(),
+            preferred_ide: "auto".to_string(),
+            custom_cli_command: "codex".to_string(),
+            onboarding_completed: false,
+        }
+    }
+}

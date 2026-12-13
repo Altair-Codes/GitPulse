@@ -1,0 +1,156 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import {
+  AlertTriangle,
+  GitBranch,
+  Layers,
+  Pin,
+  Star,
+} from "lucide-vue-next";
+import StatusBadge from "@/components/common/StatusBadge.vue";
+import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
+import { formatRelativeTime } from "@/composables/useRelativeTime";
+import type { RepoSummary } from "@/types/ipc";
+
+const props = defineProps<{
+  repo: RepoSummary;
+  selected?: boolean;
+  sortBy?: "last_commit_at" | "last_activity_at" | "last_modified_at" | "name";
+}>();
+
+const emit = defineEmits<{
+  select: [repo: RepoSummary];
+  toggleFavorite: [repo: RepoSummary];
+  togglePinned: [repo: RepoSummary];
+}>();
+
+const displayTime = computed(() => {
+  if (props.sortBy === "last_activity_at") {
+    return formatRelativeTime(props.repo.lastActivityAt || props.repo.lastCommitAt);
+  }
+  if (props.sortBy === "last_modified_at") {
+    return formatRelativeTime(
+      props.repo.lastModifiedAt || props.repo.lastActivityAt || props.repo.lastCommitAt
+    );
+  }
+  return formatRelativeTime(props.repo.lastCommitAt || props.repo.lastActivityAt);
+});
+
+const typeTag = computed(() => {
+  switch (props.repo.repoType) {
+    case "worktree":
+      return "Worktree";
+    case "submodule":
+      return "Submodule";
+    case "nested":
+      return "嵌套仓库";
+    case "bare":
+      return "Bare";
+    case "unborn":
+      return "未提交";
+    default:
+      return null;
+  }
+});
+</script>
+
+<template>
+  <div
+    role="button"
+    tabindex="0"
+    class="gp-pressable group flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-item)] border px-3 py-2.5 transition-colors"
+    :class="
+      selected
+        ? 'border-[var(--accent-cobalt)]/50 bg-[var(--surface-active)]'
+        : 'border-transparent hover:border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]'
+    "
+    @click="emit('select', repo)"
+    @keydown.enter="emit('select', repo)"
+  >
+    <!-- Left: Name, Group, Commit subject -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-2">
+        <Pin
+          v-if="repo.isPinned"
+          class="h-3 w-3 shrink-0 text-[var(--accent-pulse)]"
+          aria-label="已置顶"
+        />
+        <span class="truncate text-[13px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+          {{ repo.name }}
+        </span>
+        <span
+          v-if="typeTag"
+          class="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-1.5 py-0 text-[10px] font-medium text-[var(--text-secondary)]"
+        >
+          <Layers v-if="repo.repoType === 'worktree'" class="h-2.5 w-2.5" />
+          {{ typeTag }}
+        </span>
+        <span
+          v-if="repo.groupName"
+          class="hidden shrink-0 rounded-[var(--radius-pill)] bg-[var(--surface-subtle)] px-1.5 py-0 text-[10px] text-[var(--text-muted)] sm:inline-block"
+        >
+          {{ repo.groupName }}
+        </span>
+        <AlertTriangle
+          v-if="!repo.isAccessible"
+          class="h-3.5 w-3.5 shrink-0 text-[var(--accent-crimson)]"
+          :title="repo.accessError || '访问受限'"
+        />
+      </div>
+
+      <div class="mt-0.5 flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+        <span class="truncate">
+          {{ repo.status.latestCommitMessage || repo.rootPath }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Middle: Branch & Status -->
+    <div class="flex shrink-0 items-center gap-2.5">
+      <div class="hidden items-center gap-1 rounded-[var(--radius-pill)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)] md:inline-flex">
+        <GitBranch class="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+        <span class="max-w-[130px] truncate">
+          {{ repo.status.currentBranch || "HEAD" }}
+        </span>
+      </div>
+
+      <StatusBadge :repo="repo" compact />
+
+      <span class="w-[74px] text-right tabular-nums text-[11px] text-[var(--text-muted)]">
+        {{ displayTime }}
+      </span>
+
+      <div
+        class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+        :class="{ 'opacity-100': repo.isFavorite || selected }"
+        @click.stop
+      >
+        <button
+          type="button"
+          class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--accent-amber)]"
+          :title="repo.isFavorite ? '取消收藏' : '收藏仓库'"
+          :aria-label="repo.isFavorite ? '取消收藏' : '收藏仓库'"
+          @click="emit('toggleFavorite', repo)"
+        >
+          <Star
+            class="h-3.5 w-3.5"
+            :class="repo.isFavorite ? 'fill-[var(--accent-amber)] text-[var(--accent-amber)]' : ''"
+          />
+        </button>
+        <button
+          type="button"
+          class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--accent-pulse)]"
+          :title="repo.isPinned ? '取消置顶' : '置顶仓库'"
+          :aria-label="repo.isPinned ? '取消置顶' : '置顶仓库'"
+          @click="emit('togglePinned', repo)"
+        >
+          <Pin
+            class="h-3.5 w-3.5"
+            :class="repo.isPinned ? 'text-[var(--accent-pulse)]' : ''"
+          />
+        </button>
+        <QuickOpenMenu :repo-path="repo.rootPath" compact />
+      </div>
+    </div>
+  </div>
+</template>

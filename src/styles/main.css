@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./transitions.css";
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background-color: var(--surface-base);
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  html[data-vibrancy="active"],
+  html[data-vibrancy="active"] body,
+  html[data-vibrancy="active"] #app {
+    background-color: transparent;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  input,
+  textarea,
+  pre,
+  code,
+  .selectable {
+    user-select: text;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.gp-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.gp-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.gp-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gp-scroll::-webkit-scrollbar-thumb {
+  background: oklch(0.55 0.01 255 / 0.25);
+  border-radius: 999px;
+}
+
+@media (hover: hover) {
+  .gp-scroll::-webkit-scrollbar-thumb:hover {
+    background: oklch(0.55 0.01 255 / 0.45);
+  }
+}
+
+/* Native desktop focus ring */
+:focus-visible {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: 1px;
+}
