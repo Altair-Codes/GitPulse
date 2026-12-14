@@ -14,6 +14,7 @@ const router = createRouter({
     { path: "/safety", name: "safety", component: () => import("@/views/safety/SafetyCenterView.vue") },
     { path: "/stashes", name: "stashes", component: () => import("@/views/stashes/StashesView.vue") },
     { path: "/history", name: "history", component: () => import("@/views/history/OperationHistoryView.vue") },
+    { path: "/conventions", name: "conventions", component: () => import("@/views/conventions/CommitConventionsView.vue") },
     { path: "/settings", name: "settings", component: () => import("@/views/settings/SettingsView.vue") },
   ],
 });

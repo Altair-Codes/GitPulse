@@ -464,8 +464,21 @@ export interface ColorSchemeSettings {
   commitMergeColor: string;
 }
 
+export interface CommitConventionRule {
+  id: string;
+  prefix: string;
+  label: string;
+  description: string;
+  example: string;
+  template: string;
+  scopes: string[];
+  color: string | null;
+  enabled: boolean;
+}
+
 export interface AppSettings {
   theme: ThemeMode;
+  themePreset: string;
   vibrancyMode: VibrancyMode;
   pollIntervalSecs: number;
   debounceMs: number;
@@ -486,6 +499,8 @@ export interface AppSettings {
   snapshotMaxMb: number;
   protectedBranches: string[];
   colorScheme: ColorSchemeSettings;
+  commitConventions: CommitConventionRule[];
+  commitGuidelineNotes: string;
 }
 
 export interface ScanProgressPayload {

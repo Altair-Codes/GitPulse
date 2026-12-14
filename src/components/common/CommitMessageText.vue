@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { resolveRuleColorVar } from "@/composables/useCommitConventions";
 import { useAppStore } from "@/stores/app";
 
 const props = withDefaults(
@@ -40,14 +41,35 @@ interface ParsedPlain {
 
 type ParsedSubject = ParsedConventional | ParsedMerge | ParsedPlain;
 
-const CONVENTIONAL_RE =
-  /^(feat|fix|refactor|perf|docs|style|test|chore|ci|build|revert)(?:\(([^)\n]{1,42})\))?(!)?:\s*(.*)$/i;
+const GENERIC_PREFIX_RE =
+  /^([a-zA-Z][a-zA-Z0-9_-]{1,20})(?:\(([^)\n]{1,42})\))?(!)?:\s*(.*)$/;
+
+const BUILTIN_TYPES = new Set([
+  "feat",
+  "fix",
+  "refactor",
+  "perf",
+  "docs",
+  "style",
+  "test",
+  "chore",
+  "ci",
+  "build",
+  "revert",
+]);
 
 const MERGE_BRANCH_RE =
   /^Merge\s+((?:remote-tracking\s+)?branch|pull request|tag)\s+('[^']+'|[^\s]+)(?:\s+(into|of)\s+(.+))?$/i;
 
 function resolveTypeColorVar(rawType: string): string {
-  switch (rawType.toLowerCase()) {
+  const lower = rawType.toLowerCase();
+  const customRule = appStore.settings.commitConventions?.find(
+    (r) => r.enabled && r.prefix.toLowerCase() === lower
+  );
+  if (customRule) {
+    return resolveRuleColorVar(customRule);
+  }
+  switch (lower) {
     case "feat":
       return "var(--gp-color-commit-feat)";
     case "fix":
@@ -78,17 +100,25 @@ const parsed = computed<ParsedSubject>(() => {
     return { kind: "plain", text: raw };
   }
 
-  const m = raw.match(CONVENTIONAL_RE);
+  const m = raw.match(GENERIC_PREFIX_RE);
   if (m) {
     const rawType = m[1];
-    return {
-      kind: "conventional",
-      type: rawType.toLowerCase(),
-      scope: m[2] || null,
-      breaking: Boolean(m[3]),
-      body: m[4] || "",
-      colorVar: resolveTypeColorVar(rawType),
-    };
+    const lower = rawType.toLowerCase();
+    const isCustomDefined = Boolean(
+      appStore.settings.commitConventions?.some(
+        (r) => r.enabled && r.prefix.toLowerCase() === lower
+      )
+    );
+    if (BUILTIN_TYPES.has(lower) || isCustomDefined) {
+      return {
+        kind: "conventional",
+        type: lower,
+        scope: m[2] || null,
+        breaking: Boolean(m[3]),
+        body: m[4] || "",
+        colorVar: resolveTypeColorVar(rawType),
+      };
+    }
   }
 
   const mm = raw.match(MERGE_BRANCH_RE);

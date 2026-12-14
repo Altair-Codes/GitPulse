@@ -6,6 +6,7 @@ import {
   AlertCircle,
   Archive,
   BarChart3,
+  BookMarked,
   Folder,
   FolderGit2,
   GitBranch,
@@ -60,28 +61,31 @@ const pendingCount = computed(
 );
 
 const navItems = computed(() => [
-  { path: "/", label: "全局概览", icon: LayoutDashboard, badge: null },
+  { path: "/", label: "全局概览", icon: LayoutDashboard, color: "#38bdf8", badge: null },
   {
     path: "/repositories",
     label: "所有仓库",
     icon: FolderGit2,
+    color: "#34d399",
     badge: repoStore.dashboard.totalRepositories || null,
   },
-  { path: "/activity", label: "提交动态", icon: Activity, badge: null },
-  { path: "/branches", label: "分支拓扑", icon: GitBranch, badge: null },
+  { path: "/activity", label: "提交动态", icon: Activity, color: "#818cf8", badge: null },
+  { path: "/branches", label: "分支拓扑", icon: GitBranch, color: "#f59e0b", badge: null },
   {
     path: "/worktrees",
     label: "Worktree",
     icon: Layers,
+    color: "#2dd4bf",
     badge: repoStore.dashboard.activeWorktrees || null,
   },
   {
     path: "/pending",
     label: "待处理",
     icon: AlertCircle,
+    color: "#fb7185",
     badge: pendingCount.value || null,
   },
-  { path: "/statistics", label: "开发统计", icon: BarChart3, badge: null },
+  { path: "/statistics", label: "开发统计", icon: BarChart3, color: "#a855f7", badge: null },
 ]);
 
 const devToolItems = computed(() => [
@@ -89,11 +93,38 @@ const devToolItems = computed(() => [
     path: "/safety",
     label: "安全快照",
     icon: ShieldCheck,
+    color: "#10b981",
     badge: safetyStore.overview.totalSnapshots || null,
   },
-  { path: "/stashes", label: "暂存栈", icon: Archive, badge: null },
-  { path: "/history", label: "操作历史", icon: History, badge: null },
+  { path: "/stashes", label: "暂存栈", icon: Archive, color: "#06b6d4", badge: null },
+  { path: "/history", label: "操作历史", icon: History, color: "#60a5fa", badge: null },
+  { path: "/conventions", label: "提交规范", icon: BookMarked, color: "#f472b6", badge: null },
 ]);
+
+const GROUP_FOLDER_PALETTE = ["#38bdf8", "#34d399", "#f59e0b", "#a78bfa", "#f472b6", "#2dd4bf"];
+function groupFolderColor(colorName: string | null | undefined, index: number): string {
+  if (!colorName) return GROUP_FOLDER_PALETTE[index % GROUP_FOLDER_PALETTE.length];
+  if (colorName.startsWith("#")) return colorName;
+  switch (colorName) {
+    case "cobalt":
+    case "blue":
+      return "#38bdf8";
+    case "pulse":
+    case "green":
+      return "#34d399";
+    case "amber":
+    case "yellow":
+      return "#f59e0b";
+    case "crimson":
+    case "red":
+      return "#fb7185";
+    case "violet":
+    case "purple":
+      return "#a78bfa";
+    default:
+      return GROUP_FOLDER_PALETTE[index % GROUP_FOLDER_PALETTE.length];
+  }
+}
 
 const pageTitle = computed(() => {
   const found = [...navItems.value, ...devToolItems.value].find((n) => n.path === route.path);
@@ -165,12 +196,24 @@ onUnmounted(() => {
         class="flex items-center px-3 pb-3 pt-1"
         :class="appStore.sidebarCollapsed ? 'justify-center px-0' : 'justify-between'"
       >
-        <div class="flex min-w-0 items-center gap-2">
-          <div class="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--accent-pulse-bg)] text-[var(--accent-pulse)]">
-            <Activity class="h-3.5 w-3.5" />
+        <div class="flex min-w-0 items-center gap-2.5">
+          <div
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] shadow-xs"
+            style="background: linear-gradient(135deg, #10b981 0%, #06b6d4 52%, #6366f1 100%)"
+          >
+            <svg class="h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M3 12h3.5l2.4-6 3.6 12 2.6-6H21"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <circle cx="19.5" cy="12" r="1.7" fill="#fde047" />
+            </svg>
           </div>
           <div v-if="!appStore.sidebarCollapsed" class="min-w-0">
-            <div class="truncate text-[13px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+            <div class="truncate text-[13.5px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
               GitPulse
             </div>
           </div>
@@ -212,15 +255,18 @@ onUnmounted(() => {
               @click="router.push(item.path)"
             >
               <div class="flex items-center gap-2.5">
-                <component
-                  :is="item.icon"
-                  class="h-4 w-4 shrink-0"
-                  :class="
-                    route.path === item.path
-                      ? 'text-[var(--accent-pulse)]'
-                      : 'text-[var(--text-muted)]'
-                  "
-                />
+                <span
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] transition-all"
+                  :style="{
+                    color: item.color,
+                    backgroundColor:
+                      route.path === item.path
+                        ? `color-mix(in srgb, ${item.color} 20%, transparent)`
+                        : `color-mix(in srgb, ${item.color} 11%, transparent)`,
+                  }"
+                >
+                  <component :is="item.icon" class="h-3.5 w-3.5 shrink-0" />
+                </span>
                 <span v-if="!appStore.sidebarCollapsed">{{ item.label }}</span>
               </div>
               <span
@@ -257,15 +303,18 @@ onUnmounted(() => {
               @click="router.push(item.path)"
             >
               <div class="flex items-center gap-2.5">
-                <component
-                  :is="item.icon"
-                  class="h-4 w-4 shrink-0"
-                  :class="
-                    route.path === item.path
-                      ? 'text-[var(--accent-pulse)]'
-                      : 'text-[var(--text-muted)]'
-                  "
-                />
+                <span
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] transition-all"
+                  :style="{
+                    color: item.color,
+                    backgroundColor:
+                      route.path === item.path
+                        ? `color-mix(in srgb, ${item.color} 20%, transparent)`
+                        : `color-mix(in srgb, ${item.color} 11%, transparent)`,
+                  }"
+                >
+                  <component :is="item.icon" class="h-3.5 w-3.5 shrink-0" />
+                </span>
                 <span v-if="!appStore.sidebarCollapsed">{{ item.label }}</span>
               </div>
               <span
@@ -285,14 +334,22 @@ onUnmounted(() => {
           </div>
           <div class="space-y-0.5">
             <button
-              v-for="g in repoStore.groups"
+              v-for="(g, gIdx) in repoStore.groups"
               :key="g.id"
               type="button"
               class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-2.5 py-1.5 text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
               @click="navigateToGroup(g.id)"
             >
               <div class="flex min-w-0 items-center gap-2.5">
-                <Folder class="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                <span
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px]"
+                  :style="{
+                    color: groupFolderColor(g.color, gIdx),
+                    backgroundColor: `color-mix(in srgb, ${groupFolderColor(g.color, gIdx)} 13%, transparent)`,
+                  }"
+                >
+                  <Folder class="h-3.5 w-3.5 shrink-0" />
+                </span>
                 <span class="truncate">{{ g.name }}</span>
               </div>
               <span class="font-mono tabular-nums text-[10px] text-[var(--text-muted)]">
@@ -317,7 +374,18 @@ onUnmounted(() => {
           :title="appStore.sidebarCollapsed ? '偏好设置' : undefined"
           @click="router.push('/settings')"
         >
-          <Settings class="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+          <span
+            class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px]"
+            :style="{
+              color: '#f59e0b',
+              backgroundColor:
+                route.path === '/settings'
+                  ? 'color-mix(in srgb, #f59e0b 20%, transparent)'
+                  : 'color-mix(in srgb, #f59e0b 11%, transparent)',
+            }"
+          >
+            <Settings class="h-3.5 w-3.5 shrink-0" />
+          </span>
           <span v-if="!appStore.sidebarCollapsed">偏好设置</span>
         </button>
       </div>

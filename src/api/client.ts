@@ -1,6 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { DEFAULT_COLOR_SCHEME } from "@/composables/useColorScheme";
+import {
+  DEFAULT_COMMIT_CONVENTIONS,
+  DEFAULT_COMMIT_GUIDELINE_NOTES,
+} from "@/composables/useCommitConventions";
 import type {
   AppSettings,
   BranchItem,
@@ -283,6 +287,7 @@ const MOCK_REPOS: RepoSummary[] = [
 
 let mockSettings: AppSettings = {
   theme: "dark",
+  themePreset: "gitpulse-dark",
   vibrancyMode: "auto",
   pollIntervalSecs: 60,
   debounceMs: 700,
@@ -303,6 +308,8 @@ let mockSettings: AppSettings = {
   snapshotMaxMb: 500,
   protectedBranches: ["main", "master", "master_sq", "release/*"],
   colorScheme: { ...DEFAULT_COLOR_SCHEME },
+  commitConventions: DEFAULT_COMMIT_CONVENTIONS,
+  commitGuidelineNotes: DEFAULT_COMMIT_GUIDELINE_NOTES,
 };
 
 export const browserMock = {

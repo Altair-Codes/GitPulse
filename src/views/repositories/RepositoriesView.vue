@@ -82,7 +82,7 @@ const rowVirtualizer = useVirtualizer(
   computed(() => ({
     count: list.value.length,
     getScrollElement: () => scrollContainerRef.value,
-    estimateSize: () => 60,
+    estimateSize: () => 82,
     overscan: 10,
   }))
 );

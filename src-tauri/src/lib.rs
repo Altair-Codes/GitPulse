@@ -86,6 +86,22 @@ pub fn run() {
 
             let main_window = win_builder.build()?;
 
+            // Default window size: 75% of the current monitor logical resolution, centered
+            if let Ok(Some(monitor)) = main_window
+                .current_monitor()
+                .or_else(|_| main_window.primary_monitor())
+            {
+                let scale = monitor.scale_factor().max(1.0);
+                let screen_w = monitor.size().width as f64 / scale;
+                let screen_h = monitor.size().height as f64 / scale;
+                let max_w = (screen_w - 32.0).max(960.0);
+                let max_h = (screen_h - 48.0).max(640.0);
+                let target_w = (screen_w * 0.75).round().clamp(960.0, max_w);
+                let target_h = (screen_h * 0.75).round().clamp(640.0, max_h);
+                let _ = main_window.set_size(tauri::LogicalSize::new(target_w, target_h));
+                let _ = main_window.center();
+            }
+
             // Apply initial vibrancy & capability state
             let caps = platform::apply_window_vibrancy(&main_window, &settings.vibrancy_mode);
             let _ = app.emit(EVENT_PLATFORM_CAPABILITIES, caps);

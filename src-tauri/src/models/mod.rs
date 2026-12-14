@@ -604,8 +604,158 @@ impl Default for ColorSchemeSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+pub struct CommitConventionRule {
+    pub id: String,
+    pub prefix: String,
+    pub label: String,
+    pub description: String,
+    pub example: String,
+    pub template: String,
+    pub scopes: Vec<String>,
+    pub color: Option<String>,
+    pub enabled: bool,
+}
+
+impl Default for CommitConventionRule {
+    fn default() -> Self {
+        Self {
+            id: "custom".to_string(),
+            prefix: "feat".to_string(),
+            label: "新功能".to_string(),
+            description: String::new(),
+            example: String::new(),
+            template: "feat: ".to_string(),
+            scopes: Vec::new(),
+            color: None,
+            enabled: true,
+        }
+    }
+}
+
+pub fn default_commit_conventions() -> Vec<CommitConventionRule> {
+    vec![
+        CommitConventionRule {
+            id: "conv-feat".to_string(),
+            prefix: "feat".to_string(),
+            label: "新功能".to_string(),
+            description: "新增业务功能、页面或用户可见特性".to_string(),
+            example: "feat(finance): 支持收银台现金收款显示剩余积分".to_string(),
+            template: "feat({scope}): ".to_string(),
+            scopes: vec!["ui".into(), "api".into(), "core".into(), "git".into()],
+            color: None,
+            enabled: true,
+        },
+        CommitConventionRule {
+            id: "conv-fix".to_string(),
+            prefix: "fix".to_string(),
+            label: "问题修复".to_string(),
+            description: "修复线上缺陷、逻辑异常或界面样式问题".to_string(),
+            example: "fix(ui): 修复窄屏下仓库列表双胶囊挤压标题的问题".to_string(),
+            template: "fix({scope}): ".to_string(),
+            scopes: vec!["ui".into(), "api".into(), "sync".into(), "db".into()],
+            color: None,
+            enabled: true,
+        },
+        CommitConventionRule {
+            id: "conv-refactor".to_string(),
+            prefix: "refactor".to_string(),
+            label: "代码重构".to_string(),
+            description: "不改变外部行为的结构优化、模块拆分或代码清理".to_string(),
+            example: "refactor(watcher): 优化事件防抖与并发调度队列".to_string(),
+            template: "refactor({scope}): ".to_string(),
+            scopes: vec!["core".into(), "ui".into(), "store".into()],
+            color: None,
+            enabled: true,
+        },
+        CommitConventionRule {
+            id: "conv-perf".to_string(),
+            prefix: "perf".to_string(),
+            label: "性能优化".to_string(),
+            description: "降低 CPU/内存占用、缩短冷启动或提升渲染帧率".to_string(),
+            example: "perf(scanner): 合并分支查询减少 SQLite 往返次数".to_string(),
+            template: "perf({scope}): ".to_string(),
+            scopes: vec!["scanner".into(), "watcher".into(), "render".into()],
+            color: None,
+            enabled: true,
+        },
+        CommitConventionRule {
+            id: "conv-docs".to_string(),
+            prefix: "docs".to_string(),
+            label: "文档变更".to_string(),
+            description: "更新 README、接口文档、注释或变更日志".to_string(),
+            example: "docs: 补充多平台打包与签名配置说明".to_string(),
+            template: "docs: ".to_string(),
+            scopes: vec!["readme".into(), "api".into()],
+            color: None,
+            enabled: true,
+        },
+        CommitConventionRule {
+            id: "conv-style".to_string(),
+            prefix: "style".to_string(),
+            label: "样式格式".to_string(),
+            description: "纯 CSS 视觉微调、主题配色或代码格式化（不影响逻辑）".to_string(),
+            example: "style(theme): 调整 GitHub Dark 与 Darcula 对比度".to_string(),
+            template: "style({scope}): ".to_string(),
+            scopes: vec!["theme".into(), "css".into(), "format".into()],
+            color: None,
+            enabled: true,
+        },
+        CommitConventionRule {
+            id: "conv-test".to_string(),
+            prefix: "test".to_string(),
+            label: "测试完善".to_string(),
+            description: "新增或补充单元测试、集成测试与回归用例".to_string(),
+            example: "test(git): 增加合并提交首父差异与统计单测".to_string(),
+            template: "test({scope}): ".to_string(),
+            scopes: vec!["unit".into(), "e2e".into(), "git".into()],
+            color: None,
+            enabled: true,
+        },
+        CommitConventionRule {
+            id: "conv-chore".to_string(),
+            prefix: "chore".to_string(),
+            label: "工程杂项".to_string(),
+            description: "依赖升级、脚本调整、脚手架或配置文件维护".to_string(),
+            example: "chore: 升级 Tauri 2 依赖并清理临时构建脚本".to_string(),
+            template: "chore: ".to_string(),
+            scopes: vec!["deps".into(), "config".into(), "release".into()],
+            color: None,
+            enabled: true,
+        },
+        CommitConventionRule {
+            id: "conv-ci".to_string(),
+            prefix: "ci".to_string(),
+            label: "构建与 CI".to_string(),
+            description: "修改 GitHub Actions、Jenkinsfile 或发布流水线".to_string(),
+            example: "ci(release): 增加 macOS Universal 与 Windows MSI 产物校验".to_string(),
+            template: "ci({scope}): ".to_string(),
+            scopes: vec!["actions".into(), "jenkins".into(), "release".into()],
+            color: None,
+            enabled: true,
+        },
+        CommitConventionRule {
+            id: "conv-revert".to_string(),
+            prefix: "revert".to_string(),
+            label: "回退提交".to_string(),
+            description: "撤销先前的某次提交改动，不重写共享历史".to_string(),
+            example: "revert: 撤销误合入的实验性配置".to_string(),
+            template: "revert: ".to_string(),
+            scopes: vec![],
+            color: None,
+            enabled: true,
+        },
+    ]
+}
+
+pub fn default_commit_guideline_notes() -> String {
+    "1. 格式建议：<type>(<scope>): <简明中文或英文说明>（冒号后保留一个空格）。\n2. 单次提交只聚焦一个明确目的，避免把功能开发与无关格式化混在同一次提交中。\n3. 涉及生产/主分支（main / master / master_sq）的高风险改动，提交或合并前请先创建安全快照。".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct AppSettings {
     pub theme: String,                 // system | light | dark
+    pub theme_preset: String,          // e.g. gitpulse-dark | github-dark | idea-darcula | dracula | sublime-monokai | tokyo-night | gitpulse-light | github-light | idea-light | solarized-light
     pub vibrancy_mode: String,         // auto | enabled | disabled
     pub poll_interval_secs: u64,       // default 60
     pub debounce_ms: u64,              // default 700
@@ -626,12 +776,15 @@ pub struct AppSettings {
     pub snapshot_max_mb: u64,          // default 500
     pub protected_branches: Vec<String>,
     pub color_scheme: ColorSchemeSettings,
+    pub commit_conventions: Vec<CommitConventionRule>,
+    pub commit_guideline_notes: String,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             theme: "system".to_string(),
+            theme_preset: "gitpulse-dark".to_string(),
             vibrancy_mode: "auto".to_string(),
             poll_interval_secs: 60,
             debounce_ms: 700,
@@ -657,6 +810,8 @@ impl Default for AppSettings {
                 "release/*".to_string(),
             ],
             color_scheme: ColorSchemeSettings::default(),
+            commit_conventions: default_commit_conventions(),
+            commit_guideline_notes: default_commit_guideline_notes(),
         }
     }
 }

@@ -85,14 +85,14 @@ function shortenPath(p: string): string {
     <div class="flex h-8 shrink-0 items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 px-4 text-[11px] font-medium text-[var(--text-muted)]">
       <button
         type="button"
-        class="flex min-w-[200px] flex-[2.4] items-center gap-1 text-left hover:text-[var(--text-primary)]"
+        class="flex min-w-[150px] flex-[2.4] items-center gap-1 text-left hover:text-[var(--text-primary)]"
         @click="emit('sortChange', 'name')"
       >
         <span>仓库名称</span>
         <span v-if="sortBy === 'name'" class="text-[var(--accent-cobalt)]">A-Z</span>
       </button>
 
-      <div v-if="columns.branch" class="hidden w-[256px] shrink-0 md:block">分支状态</div>
+      <div v-if="columns.branch" class="hidden w-[210px] shrink-0 lg:block xl:w-[258px]">分支状态</div>
       <div v-if="columns.dirty" class="hidden w-[72px] shrink-0 text-right sm:block">工作区</div>
       <div v-if="columns.sync" class="w-[104px] shrink-0 text-right">推送/状态</div>
       <div v-if="columns.fetch" class="hidden w-[78px] shrink-0 text-right lg:block">最近 Fetch</div>
@@ -133,7 +133,7 @@ function shortenPath(p: string): string {
             @keydown.enter="emit('select', repositories[vRow.index])"
           >
             <!-- Repo Name + Path + Tags -->
-            <div class="min-w-[200px] flex-[2.4] overflow-hidden">
+            <div class="min-w-[150px] flex-[2.4] overflow-hidden">
               <div class="flex items-center gap-1.5">
                 <Pin
                   v-if="repositories[vRow.index].isPinned"
@@ -184,7 +184,7 @@ function shortenPath(p: string): string {
             </div>
 
             <!-- Dual Branch Capsules -->
-            <div v-if="columns.branch" class="hidden w-[256px] shrink-0 items-center gap-1 overflow-hidden md:flex">
+            <div v-if="columns.branch" class="hidden w-[210px] shrink-0 items-center gap-1 overflow-hidden lg:flex xl:w-[258px]">
               <IdeaRefPillGroup
                 v-if="repositories[vRow.index].branchBadges && repositories[vRow.index].branchBadges.length > 0"
                 :refs="repositories[vRow.index].branchBadges"

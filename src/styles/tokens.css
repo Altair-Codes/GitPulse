@@ -9,7 +9,7 @@
   --radius-item: 7px;
   --radius-pill: 6px;
 
-  /* Light Theme Palette (OKLCH) */
+  /* Default Light Theme Palette: GitPulse 晨曦 (gitpulse-light) */
   --surface-base: oklch(0.968 0.004 255);
   --surface-sidebar: oklch(0.958 0.005 255);
   --surface-sidebar-vibrancy: oklch(0.975 0.004 255 / 0.48);
@@ -56,6 +56,7 @@
   --gp-color-commit-merge: #06b6d4;
 }
 
+/* Default Dark Theme: GitPulse 暗夜 (gitpulse-dark) */
 html[data-theme="dark"] {
   color-scheme: dark;
   --surface-base: oklch(0.135 0.008 260);
@@ -86,4 +87,220 @@ html[data-theme="dark"] {
 
   --shadow-popover: 0 14px 36px oklch(0 0 0 / 0.42), 0 0 0 1px oklch(1 0 0 / 0.08);
   --shadow-drawer: -14px 0 40px oklch(0 0 0 / 0.36);
+}
+
+/* ================= 2. GitHub Dark ================= */
+html[data-theme-preset="github-dark"] {
+  color-scheme: dark;
+  --surface-base: #010409;
+  --surface-sidebar: #0d1117;
+  --surface-sidebar-vibrancy: rgba(13, 17, 23, 0.72);
+  --surface-canvas: #0d1117;
+  --surface-card: #161b22;
+  --surface-subtle: #1c2128;
+  --surface-hover: #21262d;
+  --surface-active: #262c36;
+  --surface-elevated: #161b22;
+  --border-subtle: #30363d;
+  --border-strong: #484f58;
+  --text-primary: #e6edf3;
+  --text-secondary: #8b949e;
+  --text-muted: #6e7681;
+  --accent-pulse: #3fb950;
+  --accent-pulse-bg: rgba(63, 185, 80, 0.15);
+  --accent-cobalt: #58a6ff;
+  --accent-cobalt-bg: rgba(88, 166, 255, 0.15);
+  --accent-amber: #d29922;
+  --accent-amber-bg: rgba(210, 153, 34, 0.16);
+  --accent-crimson: #f85149;
+  --accent-crimson-bg: rgba(248, 81, 73, 0.16);
+}
+
+/* ================= 3. IDEA Darcula ================= */
+html[data-theme-preset="idea-darcula"] {
+  color-scheme: dark;
+  --surface-base: #232525;
+  --surface-sidebar: #2b2b2b;
+  --surface-sidebar-vibrancy: rgba(43, 43, 43, 0.75);
+  --surface-canvas: #2b2b2b;
+  --surface-card: #313335;
+  --surface-subtle: #3c3f41;
+  --surface-hover: #45494a;
+  --surface-active: #2f65ca33;
+  --surface-elevated: #3c3f41;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #dfe1e5;
+  --text-secondary: #a9b7c6;
+  --text-muted: #787b80;
+  --accent-pulse: #6a8759;
+  --accent-pulse-bg: rgba(106, 135, 89, 0.18);
+  --accent-cobalt: #6897bb;
+  --accent-cobalt-bg: rgba(104, 151, 187, 0.18);
+  --accent-amber: #cc7832;
+  --accent-amber-bg: rgba(204, 120, 50, 0.18);
+  --accent-crimson: #e06c75;
+  --accent-crimson-bg: rgba(224, 108, 117, 0.18);
+}
+
+/* ================= 4. Dracula 德古拉 ================= */
+html[data-theme-preset="dracula"] {
+  color-scheme: dark;
+  --surface-base: #191a21;
+  --surface-sidebar: #21222c;
+  --surface-sidebar-vibrancy: rgba(33, 34, 44, 0.72);
+  --surface-canvas: #282a36;
+  --surface-card: #2e303e;
+  --surface-subtle: #343746;
+  --surface-hover: #3d4054;
+  --surface-active: #44475a;
+  --surface-elevated: #313444;
+  --border-subtle: rgba(189, 147, 249, 0.15);
+  --border-strong: rgba(189, 147, 249, 0.28);
+  --text-primary: #f8f8f2;
+  --text-secondary: #c7cde8;
+  --text-muted: #7c85a6;
+  --accent-pulse: #50fa7b;
+  --accent-pulse-bg: rgba(80, 250, 123, 0.15);
+  --accent-cobalt: #bd93f9;
+  --accent-cobalt-bg: rgba(189, 147, 249, 0.16);
+  --accent-amber: #ffb86c;
+  --accent-amber-bg: rgba(255, 184, 108, 0.16);
+  --accent-crimson: #ff5555;
+  --accent-crimson-bg: rgba(255, 85, 85, 0.16);
+}
+
+/* ================= 5. Sublime Monokai ================= */
+html[data-theme-preset="sublime-monokai"] {
+  color-scheme: dark;
+  --surface-base: #1b1c17;
+  --surface-sidebar: #1e1f1c;
+  --surface-sidebar-vibrancy: rgba(30, 31, 28, 0.76);
+  --surface-canvas: #272822;
+  --surface-card: #2f3129;
+  --surface-subtle: #383a30;
+  --surface-hover: #424438;
+  --surface-active: #49483e;
+  --surface-elevated: #33352c;
+  --border-subtle: rgba(248, 248, 242, 0.09);
+  --border-strong: rgba(248, 248, 242, 0.18);
+  --text-primary: #f8f8f2;
+  --text-secondary: #cfcfc2;
+  --text-muted: #8f908a;
+  --accent-pulse: #a6e22e;
+  --accent-pulse-bg: rgba(166, 226, 46, 0.15);
+  --accent-cobalt: #66d9ef;
+  --accent-cobalt-bg: rgba(102, 217, 239, 0.15);
+  --accent-amber: #fd971f;
+  --accent-amber-bg: rgba(253, 151, 31, 0.16);
+  --accent-crimson: #f92672;
+  --accent-crimson-bg: rgba(249, 38, 114, 0.16);
+}
+
+/* ================= 6. Tokyo Night ================= */
+html[data-theme-preset="tokyo-night"] {
+  color-scheme: dark;
+  --surface-base: #13141c;
+  --surface-sidebar: #16161e;
+  --surface-sidebar-vibrancy: rgba(22, 22, 30, 0.74);
+  --surface-canvas: #1a1b26;
+  --surface-card: #202331;
+  --surface-subtle: #24283b;
+  --surface-hover: #292e42;
+  --surface-active: #33467c55;
+  --surface-elevated: #24283b;
+  --border-subtle: rgba(122, 162, 247, 0.13);
+  --border-strong: rgba(122, 162, 247, 0.25);
+  --text-primary: #c0caf5;
+  --text-secondary: #9aa5ce;
+  --text-muted: #656e94;
+  --accent-pulse: #9ece6a;
+  --accent-pulse-bg: rgba(158, 206, 106, 0.15);
+  --accent-cobalt: #7aa2f7;
+  --accent-cobalt-bg: rgba(122, 162, 247, 0.16);
+  --accent-amber: #e0af68;
+  --accent-amber-bg: rgba(224, 175, 104, 0.16);
+  --accent-crimson: #f7768e;
+  --accent-crimson-bg: rgba(247, 118, 142, 0.16);
+}
+
+/* ================= 7. GitHub Light ================= */
+html[data-theme-preset="github-light"] {
+  color-scheme: light;
+  --surface-base: #f6f8fa;
+  --surface-sidebar: #f6f8fa;
+  --surface-sidebar-vibrancy: rgba(246, 248, 250, 0.65);
+  --surface-canvas: #ffffff;
+  --surface-card: #ffffff;
+  --surface-subtle: #f6f8fa;
+  --surface-hover: #eef1f5;
+  --surface-active: #ddf4ff;
+  --surface-elevated: #ffffff;
+  --border-subtle: #d0d7de;
+  --border-strong: #afb8c1;
+  --text-primary: #1f2328;
+  --text-secondary: #57606a;
+  --text-muted: #6e7781;
+  --accent-pulse: #1a7f37;
+  --accent-pulse-bg: rgba(26, 127, 55, 0.11);
+  --accent-cobalt: #0969da;
+  --accent-cobalt-bg: rgba(9, 105, 218, 0.11);
+  --accent-amber: #9a6700;
+  --accent-amber-bg: rgba(154, 103, 0, 0.12);
+  --accent-crimson: #cf222e;
+  --accent-crimson-bg: rgba(207, 34, 46, 0.11);
+}
+
+/* ================= 8. IDEA IntelliJ Light ================= */
+html[data-theme-preset="idea-light"] {
+  color-scheme: light;
+  --surface-base: #e6e8ec;
+  --surface-sidebar: #ebecf0;
+  --surface-sidebar-vibrancy: rgba(235, 236, 240, 0.68);
+  --surface-canvas: #f7f8fa;
+  --surface-card: #ffffff;
+  --surface-subtle: #eff1f5;
+  --surface-hover: #e5e8ef;
+  --surface-active: #d4e2ff;
+  --surface-elevated: #ffffff;
+  --border-subtle: #d3d5db;
+  --border-strong: #b4b8c2;
+  --text-primary: #1e1f22;
+  --text-secondary: #4e5157;
+  --text-muted: #6c707e;
+  --accent-pulse: #208a3c;
+  --accent-pulse-bg: rgba(32, 138, 60, 0.11);
+  --accent-cobalt: #3574f0;
+  --accent-cobalt-bg: rgba(53, 116, 240, 0.12);
+  --accent-amber: #c27d0e;
+  --accent-amber-bg: rgba(194, 125, 14, 0.12);
+  --accent-crimson: #db3b4b;
+  --accent-crimson-bg: rgba(219, 59, 75, 0.11);
+}
+
+/* ================= 9. Solarized Light ================= */
+html[data-theme-preset="solarized-light"] {
+  color-scheme: light;
+  --surface-base: #e8e1cc;
+  --surface-sidebar: #eee8d5;
+  --surface-sidebar-vibrancy: rgba(238, 232, 213, 0.72);
+  --surface-canvas: #fdf6e3;
+  --surface-card: #fffdf6;
+  --surface-subtle: #f5eedb;
+  --surface-hover: #ebe4d0;
+  --surface-active: #e2dac3;
+  --surface-elevated: #fffdf6;
+  --border-subtle: rgba(88, 110, 117, 0.18);
+  --border-strong: rgba(88, 110, 117, 0.30);
+  --text-primary: #073642;
+  --text-secondary: #586e75;
+  --text-muted: #839496;
+  --accent-pulse: #2aa198;
+  --accent-pulse-bg: rgba(42, 161, 152, 0.13);
+  --accent-cobalt: #268bd2;
+  --accent-cobalt-bg: rgba(38, 139, 210, 0.13);
+  --accent-amber: #b58900;
+  --accent-amber-bg: rgba(181, 137, 0, 0.14);
+  --accent-crimson: #dc322f;
+  --accent-crimson-bg: rgba(220, 50, 47, 0.12);
 }

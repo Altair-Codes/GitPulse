@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import {
   AlertTriangle,
   Archive,
+  BookMarked,
   FileCode2,
   GitCommitHorizontal,
   GitCompare,
@@ -14,12 +16,17 @@ import {
 } from "lucide-vue-next";
 import { gitWriteApi } from "@/api/gitWrite";
 import { visualGitApi } from "@/api/visualGit";
+import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import ConflictMergeModal from "@/components/diff/ConflictMergeModal.vue";
 import FileDiffModal from "@/components/diff/FileDiffModal.vue";
 import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
+import {
+  applyConventionToMessage,
+  resolveRuleColorVar,
+} from "@/composables/useCommitConventions";
 import { pushToast } from "@/composables/useToast";
 import { useAppStore } from "@/stores/app";
-import type { RepoSummary, StashItem } from "@/types/ipc";
+import type { CommitConventionRule, RepoSummary, StashItem } from "@/types/ipc";
 
 const props = defineProps<{
   repo: RepoSummary;
@@ -29,10 +36,74 @@ const emit = defineEmits<{
   (e: "updated"): void;
 }>();
 
+const router = useRouter();
 const appStore = useAppStore();
 const busy = ref(false);
 const commitMessage = ref("");
+const commitInputRef = ref<HTMLTextAreaElement | null>(null);
+const selectedConventionId = ref<string | null>(null);
+const commitScope = ref("");
 const amendCommit = ref(false);
+
+const enabledConventions = computed<CommitConventionRule[]>(() =>
+  (appStore.settings.commitConventions ?? []).filter((r) => r.enabled)
+);
+
+const activeConventionRule = computed<CommitConventionRule | null>(
+  () => enabledConventions.value.find((r) => r.id === selectedConventionId.value) ?? null
+);
+
+const commitFirstLine = computed(() => commitMessage.value.split("\n")[0]?.trim() ?? "");
+
+const matchedConventionRule = computed<CommitConventionRule | null>(() => {
+  const line = commitFirstLine.value;
+  if (!line) return null;
+  const m = line.match(/^([a-zA-Z][a-zA-Z0-9_-]{0,20})(?:\([^)]+\))?!?:\s*/);
+  if (!m) return null;
+  return (
+    enabledConventions.value.find(
+      (r) => r.prefix.toLowerCase() === m[1].toLowerCase()
+    ) ?? null
+  );
+});
+
+function conventionPillStyle(rule: CommitConventionRule): Record<string, string> {
+  const c = resolveRuleColorVar(rule);
+  return {
+    color: c,
+    backgroundColor: `color-mix(in srgb, ${c} 13%, transparent)`,
+    borderColor: `color-mix(in srgb, ${c} 32%, transparent)`,
+  };
+}
+
+function applyConventionRule(rule: CommitConventionRule, overrideScope?: string) {
+  selectedConventionId.value = rule.id;
+  if (overrideScope !== undefined) {
+    commitScope.value = overrideScope;
+  }
+  commitMessage.value = applyConventionToMessage(
+    commitMessage.value,
+    rule.prefix,
+    commitScope.value
+  );
+  nextTick(() => {
+    const el = commitInputRef.value;
+    if (el) {
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
+    }
+  });
+}
+
+function applyScopeQuick(scope: string) {
+  const nextScope = commitScope.value === scope ? "" : scope;
+  commitScope.value = nextScope;
+  const target = activeConventionRule.value ?? matchedConventionRule.value;
+  if (target) {
+    applyConventionRule(target, nextScope);
+  }
+}
 const stashMessage = ref("");
 const stashes = ref<StashItem[]>([]);
 const showStashPanel = ref(false);
@@ -200,6 +271,8 @@ async function doCommit(msg: string, amend: boolean, confirmBr: string | null) {
   await runAction(async () => {
     const res = await gitWriteApi.commit(props.repo.id, msg, amend, confirmBr);
     commitMessage.value = "";
+    selectedConventionId.value = null;
+    commitScope.value = "";
     amendCommit.value = false;
     pushToast("提交成功", "success", res.message);
   });
@@ -334,17 +407,92 @@ async function handleAbortInProgress() {
       </button>
     </div>
 
-    <!-- Quick Commit Box -->
+    <!-- Quick Commit Box with One-Click Commit Convention Citation -->
     <div
       v-if="stagedItems.length > 0 || amendCommit"
-      class="rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-2.5 space-y-2"
+      class="space-y-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-2.5"
     >
+      <!-- Convention Prefix Strip -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between gap-2 text-[10.5px]">
+          <span class="inline-flex items-center gap-1 font-medium text-[var(--text-secondary)]">
+            <BookMarked class="h-3 w-3 text-[#f472b6]" />
+            快捷引用提交规范
+          </span>
+          <button
+            type="button"
+            class="text-[var(--accent-cobalt)] hover:underline"
+            @click="router.push('/conventions')"
+          >
+            管理规范 →
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1">
+          <button
+            v-for="rule in enabledConventions"
+            :key="rule.id"
+            type="button"
+            class="gp-pressable inline-flex items-center gap-1 rounded-full border px-2 py-[1px] font-mono text-[10.5px] font-semibold transition-all"
+            :class="
+              matchedConventionRule?.id === rule.id
+                ? 'ring-1 ring-[var(--accent-cobalt)]'
+                : 'opacity-85 hover:opacity-100'
+            "
+            :style="conventionPillStyle(rule)"
+            :title="`${rule.label}：${rule.description}\n示例：${rule.example}`"
+            @click="applyConventionRule(rule)"
+          >
+            <span>{{ rule.prefix }}</span>
+            <span class="font-sans text-[9.5px] font-normal opacity-80">{{ rule.label }}</span>
+          </button>
+        </div>
+
+        <!-- Optional quick scope selector when a convention with scopes is active -->
+        <div
+          v-if="(activeConventionRule || matchedConventionRule)?.scopes.length"
+          class="flex flex-wrap items-center gap-1 text-[10px]"
+        >
+          <span class="text-[var(--text-muted)]">作用域：</span>
+          <button
+            v-for="sc in (activeConventionRule || matchedConventionRule)!.scopes"
+            :key="sc"
+            type="button"
+            class="rounded border px-1.5 py-0 font-mono transition-colors"
+            :class="
+              commitScope === sc
+                ? 'border-[var(--accent-cobalt)] bg-[var(--accent-cobalt-bg)] text-[var(--accent-cobalt)]'
+                : 'border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            "
+            @click="applyScopeQuick(sc)"
+          >
+            {{ sc }}
+          </button>
+        </div>
+      </div>
+
       <textarea
+        ref="commitInputRef"
         v-model="commitMessage"
         rows="2"
-        placeholder="输入提交说明（例如：feat: 实现安全快照恢复预览）..."
+        placeholder="点击上方规范快速填入，或直接输入提交说明（如 feat(ui): ...）"
         class="w-full resize-none rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-cobalt)] focus:outline-none"
       />
+
+      <!-- Live Colored Convention Preview -->
+      <div
+        v-if="commitFirstLine"
+        class="flex items-center justify-between gap-2 rounded bg-[var(--surface-card)]/70 px-2 py-1 text-[11px]"
+      >
+        <CommitMessageText :subject="commitFirstLine" class="min-w-0 flex-1" />
+        <span
+          v-if="matchedConventionRule"
+          class="shrink-0 font-sans text-[10px] text-[var(--accent-pulse)]"
+        >
+          已匹配 {{ matchedConventionRule.prefix }}
+        </span>
+      </div>
+
       <div class="flex items-center justify-between gap-2">
         <label class="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
           <input v-model="amendCommit" type="checkbox" class="accent-[var(--accent-amber)]" />

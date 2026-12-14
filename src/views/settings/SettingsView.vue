@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Activity, FolderPlus, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-vue-next";
+import { Activity, Check, FolderPlus, Moon, Plus, RefreshCw, ShieldCheck, Sun, Trash2 } from "lucide-vue-next";
 import { isTauriRuntime } from "@/api/client";
 import ClassificationRulesPanel from "@/components/settings/ClassificationRulesPanel.vue";
 import ColorSchemeSettingsPanel from "@/components/settings/ColorSchemeSettingsPanel.vue";
+import { currentThemePreset, THEME_PRESETS } from "@/composables/useTheme";
 import { useAppStore } from "@/stores/app";
 import type { ThemeMode, VibrancyMode } from "@/types/ipc";
+
+const darkThemePresets = computed(() => THEME_PRESETS.filter((p) => p.appearance === "dark"));
+const lightThemePresets = computed(() => THEME_PRESETS.filter((p) => p.appearance === "light"));
 
 const appStore = useAppStore();
 const manualPath = ref("");
@@ -203,33 +207,161 @@ async function handleAddExclusion() {
       <!-- Auto Classification Rules (Primary Feature) -->
       <ClassificationRulesPanel />
 
-      <!-- Appearance & macOS Vibrancy -->
+      <!-- Appearance & 10 Mainstream Day/Night Themes -->
     <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-      <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">外观与桌面材质</h2>
-      <p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-        支持锚点波纹切换白日/夜晚模式；macOS 下默认按系统「减弱透明度」状态自动启停原生毛玻璃
-      </p>
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">
+            外观与主流开发主题（10 套日夜主题）
+          </h2>
+          <p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+            支持 GitHub、IDEA Darcula / Light、Dracula、Sublime Monokai、Tokyo Night、Solarized 等主流主题及波纹切换
+          </p>
+        </div>
+        <div class="flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-0.5">
+          <button
+            v-for="opt in themeOptions"
+            :key="opt.id"
+            type="button"
+            class="gp-pressable rounded-[var(--radius-pill)] px-3 py-1 text-[12px] font-medium"
+            :class="
+              appStore.settings.theme === opt.id
+                ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs'
+                : 'text-[var(--text-secondary)]'
+            "
+            @click="(e) => appStore.setThemeWithTransition(opt.id, e)"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+      </div>
 
       <div class="mt-4 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div class="text-[12.5px] font-medium text-[var(--text-primary)]">界面主题</div>
-            <div class="text-[11.5px] text-[var(--text-muted)]">支持白日、夜晚及跟随系统自动切换</div>
+        <!-- Dark Themes (6) -->
+        <div>
+          <div class="mb-2 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
+            <Moon class="h-3.5 w-3.5 text-[#818cf8]" />
+            <span>夜晚深色主题（{{ darkThemePresets.length }} 套）</span>
           </div>
-          <div class="flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-0.5">
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             <button
-              v-for="opt in themeOptions"
-              :key="opt.id"
+              v-for="preset in darkThemePresets"
+              :key="preset.id"
               type="button"
-              class="gp-pressable rounded-[var(--radius-pill)] px-3 py-1 text-[12px] font-medium"
+              class="gp-pressable group relative flex flex-col gap-2 rounded-[var(--radius-item)] border p-2.5 text-left transition-all"
               :class="
-                appStore.settings.theme === opt.id
-                  ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs'
-                  : 'text-[var(--text-secondary)]'
+                currentThemePreset.id === preset.id
+                  ? 'border-[var(--accent-cobalt)] bg-[var(--accent-cobalt-bg)]/25 ring-1 ring-[var(--accent-cobalt)]/40'
+                  : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)]/35 hover:border-[var(--border-strong)]'
               "
-              @click="(e) => appStore.setThemeWithTransition(opt.id, e)"
+              @click="(e) => appStore.setThemePresetWithTransition(preset.id, e)"
             >
-              {{ opt.label }}
+              <!-- Mini Window Color Swatch Preview -->
+              <div
+                class="flex h-10 w-full overflow-hidden rounded-[6px] border border-white/10"
+                :style="{ backgroundColor: preset.swatches.canvas }"
+              >
+                <div
+                  class="flex w-7 shrink-0 flex-col gap-1 border-r border-white/10 p-1.5"
+                  :style="{ backgroundColor: preset.swatches.sidebar }"
+                >
+                  <span class="h-1.5 w-3.5 rounded-full" :style="{ backgroundColor: preset.swatches.accent1 }" />
+                  <span class="h-1 w-4 rounded-full bg-white/25" />
+                  <span class="h-1 w-3 rounded-full bg-white/15" />
+                </div>
+                <div class="flex flex-1 flex-col justify-between p-1.5">
+                  <div class="flex items-center gap-1">
+                    <span class="h-2 w-8 rounded-full" :style="{ backgroundColor: preset.swatches.card }" />
+                    <span class="h-2 w-4 rounded-full" :style="{ backgroundColor: preset.swatches.accent2 }" />
+                    <span class="h-2 w-3 rounded-full" :style="{ backgroundColor: preset.swatches.accent3 }" />
+                  </div>
+                  <div class="flex gap-1">
+                    <span class="h-2.5 flex-1 rounded-[3px]" :style="{ backgroundColor: preset.swatches.card }" />
+                    <span class="h-2.5 w-8 rounded-[3px]" :style="{ backgroundColor: preset.swatches.card }" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="truncate text-[12px] font-semibold text-[var(--text-primary)]">
+                    {{ preset.name }}
+                  </div>
+                  <div class="truncate text-[10.5px] text-[var(--text-muted)]">
+                    {{ preset.subtitle }}
+                  </div>
+                </div>
+                <span
+                  v-if="currentThemePreset.id === preset.id"
+                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent-cobalt)] text-white"
+                >
+                  <Check class="h-2.5 w-2.5" />
+                </span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Light Themes (4) -->
+        <div>
+          <div class="mb-2 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
+            <Sun class="h-3.5 w-3.5 text-[#f59e0b]" />
+            <span>白日浅色主题（{{ lightThemePresets.length }} 套）</span>
+          </div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <button
+              v-for="preset in lightThemePresets"
+              :key="preset.id"
+              type="button"
+              class="gp-pressable group relative flex flex-col gap-2 rounded-[var(--radius-item)] border p-2.5 text-left transition-all"
+              :class="
+                currentThemePreset.id === preset.id
+                  ? 'border-[var(--accent-cobalt)] bg-[var(--accent-cobalt-bg)]/25 ring-1 ring-[var(--accent-cobalt)]/40'
+                  : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)]/35 hover:border-[var(--border-strong)]'
+              "
+              @click="(e) => appStore.setThemePresetWithTransition(preset.id, e)"
+            >
+              <div
+                class="flex h-10 w-full overflow-hidden rounded-[6px] border border-black/10"
+                :style="{ backgroundColor: preset.swatches.canvas }"
+              >
+                <div
+                  class="flex w-7 shrink-0 flex-col gap-1 border-r border-black/10 p-1.5"
+                  :style="{ backgroundColor: preset.swatches.sidebar }"
+                >
+                  <span class="h-1.5 w-3.5 rounded-full" :style="{ backgroundColor: preset.swatches.accent2 }" />
+                  <span class="h-1 w-4 rounded-full bg-black/20" />
+                  <span class="h-1 w-3 rounded-full bg-black/10" />
+                </div>
+                <div class="flex flex-1 flex-col justify-between p-1.5">
+                  <div class="flex items-center gap-1">
+                    <span class="h-2 w-7 rounded-full border border-black/10" :style="{ backgroundColor: preset.swatches.card }" />
+                    <span class="h-2 w-4 rounded-full" :style="{ backgroundColor: preset.swatches.accent1 }" />
+                    <span class="h-2 w-3 rounded-full" :style="{ backgroundColor: preset.swatches.accent3 }" />
+                  </div>
+                  <div class="flex gap-1">
+                    <span class="h-2.5 flex-1 rounded-[3px] border border-black/8" :style="{ backgroundColor: preset.swatches.card }" />
+                    <span class="h-2.5 w-7 rounded-[3px] border border-black/8" :style="{ backgroundColor: preset.swatches.card }" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="truncate text-[12px] font-semibold text-[var(--text-primary)]">
+                    {{ preset.name }}
+                  </div>
+                  <div class="truncate text-[10.5px] text-[var(--text-muted)]">
+                    {{ preset.subtitle }}
+                  </div>
+                </div>
+                <span
+                  v-if="currentThemePreset.id === preset.id"
+                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent-cobalt)] text-white"
+                >
+                  <Check class="h-2.5 w-2.5" />
+                </span>
+              </div>
             </button>
           </div>
         </div>

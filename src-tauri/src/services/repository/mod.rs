@@ -865,13 +865,18 @@ mod tests {
             badge_names
         );
 
-        // Verify customizable ColorSchemeSettings persists round-trip in SQLite app_settings
+        // Verify customizable ColorSchemeSettings, themePreset & commitConventions persist round-trip
         let mut settings = db.get_app_settings().unwrap();
+        assert!(!settings.commit_conventions.is_empty());
+        settings.theme_preset = "idea-darcula".to_string();
         settings.color_scheme.path_color = "#3b82f6".to_string();
         settings.color_scheme.commit_fix_color = "#ef4444".to_string();
+        settings.commit_guideline_notes = "team rule v1".to_string();
         db.save_app_settings(&settings).unwrap();
         let reloaded = db.get_app_settings().unwrap();
+        assert_eq!(reloaded.theme_preset, "idea-darcula");
         assert_eq!(reloaded.color_scheme.path_color, "#3b82f6");
         assert_eq!(reloaded.color_scheme.commit_fix_color, "#ef4444");
+        assert_eq!(reloaded.commit_guideline_notes, "team rule v1");
     }
 }

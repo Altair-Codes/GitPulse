@@ -4,7 +4,16 @@ import { systemApi } from "@/api/system";
 import { watcherApi } from "@/api/watcher";
 import { repositoriesApi } from "@/api/repositories";
 import { diagnosticsApi } from "@/api/diagnostics";
-import { initThemeWatcher, setThemeImmediate, switchThemeWithRipple } from "@/composables/useTheme";
+import {
+  initThemeWatcher,
+  setThemeImmediate,
+  switchThemePresetWithRipple,
+  switchThemeWithRipple,
+} from "@/composables/useTheme";
+import {
+  DEFAULT_COMMIT_CONVENTIONS,
+  DEFAULT_COMMIT_GUIDELINE_NOTES,
+} from "@/composables/useCommitConventions";
 import {
   applyColorSchemeToDom,
   DEFAULT_COLOR_SCHEME,
@@ -15,6 +24,7 @@ import { pushToast } from "@/composables/useToast";
 import type {
   AppSettings,
   ColorSchemeSettings,
+  CommitConventionRule,
   DiagnosticsSnapshot,
   ExternalTool,
   PlatformCapabilities,
@@ -54,6 +64,7 @@ export const useAppStore = defineStore("app", () => {
   const loadingDiagnostics = ref(false);
   const settings = ref<AppSettings>({
     theme: "dark",
+    themePreset: "gitpulse-dark",
     vibrancyMode: "auto",
     pollIntervalSecs: 60,
     debounceMs: 700,
@@ -74,6 +85,8 @@ export const useAppStore = defineStore("app", () => {
     snapshotMaxMb: 500,
     protectedBranches: ["main", "master", "master_sq", "release/*"],
     colorScheme: { ...DEFAULT_COLOR_SCHEME },
+    commitConventions: DEFAULT_COMMIT_CONVENTIONS.map((c) => ({ ...c, scopes: [...c.scopes] })),
+    commitGuidelineNotes: DEFAULT_COMMIT_GUIDELINE_NOTES,
   });
   const capabilities = ref<PlatformCapabilities>({
     os: "macos",
@@ -111,9 +124,16 @@ export const useAppStore = defineStore("app", () => {
 
     settings.value = {
       ...loadedSettings,
+      themePreset: loadedSettings.themePreset || "gitpulse-dark",
       colorScheme: mergeColorScheme(loadedSettings.colorScheme),
+      commitConventions:
+        loadedSettings.commitConventions && loadedSettings.commitConventions.length > 0
+          ? loadedSettings.commitConventions
+          : DEFAULT_COMMIT_CONVENTIONS.map((c) => ({ ...c, scopes: [...c.scopes] })),
+      commitGuidelineNotes:
+        loadedSettings.commitGuidelineNotes ?? DEFAULT_COMMIT_GUIDELINE_NOTES,
     };
-    setThemeImmediate(settings.value.theme);
+    setThemeImmediate(settings.value.theme, settings.value.themePreset);
     applyColorSchemeToDom(settings.value.colorScheme);
     capabilities.value = caps;
     applyCapabilitiesToDom(caps);
@@ -135,10 +155,17 @@ export const useAppStore = defineStore("app", () => {
     const updated = await systemApi.updateAppSettings(patch);
     settings.value = {
       ...updated,
+      themePreset: updated.themePreset || settings.value.themePreset || "gitpulse-dark",
       colorScheme: mergeColorScheme(updated.colorScheme),
+      commitConventions:
+        updated.commitConventions && updated.commitConventions.length > 0
+          ? updated.commitConventions
+          : settings.value.commitConventions,
+      commitGuidelineNotes:
+        updated.commitGuidelineNotes ?? settings.value.commitGuidelineNotes,
     };
-    if (patch.theme) {
-      setThemeImmediate(settings.value.theme);
+    if (patch.theme || patch.themePreset) {
+      setThemeImmediate(settings.value.theme, settings.value.themePreset);
     }
     if (patch.colorScheme) {
       applyColorSchemeToDom(settings.value.colorScheme);
@@ -156,16 +183,32 @@ export const useAppStore = defineStore("app", () => {
     return updateSettings({ colorScheme: next });
   }
 
+  async function saveCommitConventions(
+    rules: CommitConventionRule[],
+    guidelineNotes?: string
+  ) {
+    const patch: Partial<AppSettings> = { commitConventions: rules };
+    if (guidelineNotes !== undefined) {
+      patch.commitGuidelineNotes = guidelineNotes;
+    }
+    return updateSettings(patch);
+  }
+
   async function toggleDayNightTheme(event?: MouseEvent) {
     const current = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
     const next: ThemeMode = current === "dark" ? "light" : "dark";
-    await switchThemeWithRipple(next, event);
-    settings.value = await systemApi.updateAppSettings({ theme: next });
+    const res = await switchThemeWithRipple(next, event);
+    await updateSettings({ theme: res.mode, themePreset: res.presetId });
   }
 
   async function setThemeWithTransition(mode: ThemeMode, event?: MouseEvent) {
-    await switchThemeWithRipple(mode, event);
-    settings.value = await systemApi.updateAppSettings({ theme: mode });
+    const res = await switchThemeWithRipple(mode, event);
+    await updateSettings({ theme: res.mode, themePreset: res.presetId });
+  }
+
+  async function setThemePresetWithTransition(presetId: string, event?: MouseEvent) {
+    const res = await switchThemePresetWithRipple(presetId, event);
+    await updateSettings({ theme: res.mode, themePreset: res.presetId });
   }
 
   async function setVibrancyMode(mode: VibrancyMode) {
@@ -297,8 +340,10 @@ export const useAppStore = defineStore("app", () => {
     updateSettings,
     previewColorScheme,
     saveColorScheme,
+    saveCommitConventions,
     toggleDayNightTheme,
     setThemeWithTransition,
+    setThemePresetWithTransition,
     setVibrancyMode,
     triggerScan,
     toggleWatcherPaused,

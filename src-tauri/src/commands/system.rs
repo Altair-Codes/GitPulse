@@ -2,8 +2,8 @@ use crate::database::Database;
 use crate::error::AppResult;
 use crate::events::EVENT_PLATFORM_CAPABILITIES;
 use crate::models::{
-    AppSettings, ColorSchemeSettings, ExternalTool, PlatformCapabilities, ScanExclusion, ScanPath,
-    ScanResult, SuggestedScanPath,
+    AppSettings, ColorSchemeSettings, CommitConventionRule, ExternalTool, PlatformCapabilities,
+    ScanExclusion, ScanPath, ScanResult, SuggestedScanPath,
 };
 use crate::platform;
 use crate::services::repository::RepositoryCoordinator;
@@ -16,6 +16,7 @@ use tauri_plugin_autostart::ManagerExt;
 #[serde(rename_all = "camelCase")]
 pub struct AppSettingsPatch {
     pub theme: Option<String>,
+    pub theme_preset: Option<String>,
     pub vibrancy_mode: Option<String>,
     pub poll_interval_secs: Option<u64>,
     pub debounce_ms: Option<u64>,
@@ -32,6 +33,8 @@ pub struct AppSettingsPatch {
     pub custom_cli_command: Option<String>,
     pub onboarding_completed: Option<bool>,
     pub color_scheme: Option<ColorSchemeSettings>,
+    pub commit_conventions: Option<Vec<CommitConventionRule>>,
+    pub commit_guideline_notes: Option<String>,
 }
 
 #[tauri::command]
@@ -100,6 +103,9 @@ pub async fn update_app_settings(
     if let Some(v) = patch.theme {
         s.theme = v;
     }
+    if let Some(v) = patch.theme_preset {
+        s.theme_preset = v;
+    }
     if let Some(v) = patch.vibrancy_mode {
         if s.vibrancy_mode != v {
             s.vibrancy_mode = v;
@@ -159,6 +165,12 @@ pub async fn update_app_settings(
     }
     if let Some(v) = patch.color_scheme {
         s.color_scheme = v;
+    }
+    if let Some(v) = patch.commit_conventions {
+        s.commit_conventions = v;
+    }
+    if let Some(v) = patch.commit_guideline_notes {
+        s.commit_guideline_notes = v;
     }
 
     let saved = db.save_app_settings(&s)?;
