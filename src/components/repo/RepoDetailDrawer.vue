@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import {
   ArrowDown,
@@ -9,7 +9,6 @@ import {
   Clock,
   Download,
   GitBranch,
-  GitCommitHorizontal,
   GitMerge,
   Layers,
   Lock,
@@ -18,7 +17,6 @@ import {
   Pin,
   Plus,
   RefreshCw,
-  RotateCcw,
   Sparkles,
   Star,
   Trash2,
@@ -27,18 +25,22 @@ import {
 } from "lucide-vue-next";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
+import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
+import RepoCommitGraphTab from "@/components/repo/RepoCommitGraphTab.vue";
 import RepoWorkspaceActions from "@/components/repo/RepoWorkspaceActions.vue";
 import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useRepoWriteActions } from "@/composables/useRepoWriteActions";
 import { useAppStore } from "@/stores/app";
 import { useRepositoriesStore } from "@/stores/repositories";
-import { useTimelineStore } from "@/stores/timeline";
+import {
+  buildBranchRefBadges,
+  buildCombinedLocalBranchBadges,
+} from "@/utils/branchRefs";
 
 const router = useRouter();
 const appStore = useAppStore();
 const repoStore = useRepositoriesStore();
-const timelineStore = useTimelineStore();
 
 const activeTab = ref<"overview" | "commits" | "branches" | "workspace" | "worktrees">(
   "overview"
@@ -47,6 +49,20 @@ const addingTag = ref(false);
 const newTagName = ref("");
 const newBranchName = ref("");
 const resizing = ref(false);
+const viewportWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1280);
+
+function handleWindowResize() {
+  viewportWidth.value = window.innerWidth;
+}
+
+const effectiveDrawerWidth = computed(() => {
+  const desired = repoStore.detailExpanded ? 680 : repoStore.drawerWidth;
+  const maxAllowed = Math.max(
+    320,
+    Math.floor(viewportWidth.value * (repoStore.detailExpanded ? 0.62 : 0.48))
+  );
+  return Math.min(desired, maxAllowed);
+});
 
 const detail = computed(() => repoStore.selectedDetail);
 const summary = computed(() => detail.value?.summary ?? null);
@@ -93,8 +109,13 @@ function startResize(startEvent: MouseEvent) {
   window.addEventListener("mouseup", onUp);
 }
 
+onMounted(() => {
+  window.addEventListener("resize", handleWindowResize);
+});
+
 onUnmounted(() => {
   resizing.value = false;
+  window.removeEventListener("resize", handleWindowResize);
 });
 
 async function submitNewTag() {
@@ -117,6 +138,10 @@ const localBranches = computed(
   () => detail.value?.branches.filter((b) => !b.isRemote) ?? []
 );
 
+const combinedBranchRefs = computed(() =>
+  buildCombinedLocalBranchBadges(detail.value?.branches ?? [], 6)
+);
+
 const dirtyFiles = computed(() => summary.value?.status.workspaceItems ?? []);
 
 async function handleGroupChange(e: Event) {
@@ -130,10 +155,9 @@ async function handleGroupChange(e: Event) {
   <Transition name="gp-drawer">
     <aside
       v-if="repoStore.selectedRepoId"
-      class="relative flex h-full shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-drawer)]"
+      class="relative flex h-full min-w-0 shrink-0 flex-col overflow-hidden border-l border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-drawer)]"
       :style="{
-        width: repoStore.detailExpanded ? '680px' : `${repoStore.drawerWidth}px`,
-        maxWidth: repoStore.detailExpanded ? '72vw' : '62vw',
+        width: `${effectiveDrawerWidth}px`,
       }"
     >
       <!-- Drag Resize Handle -->
@@ -392,6 +416,24 @@ async function handleGroupChange(e: Event) {
             </div>
           </div>
 
+          <!-- IDEA Synced Branch Strip -->
+          <div
+            v-if="combinedBranchRefs.length > 0"
+            class="rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/35 px-3 py-2"
+          >
+            <div class="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+              <span>本地与远端分支脉络</span>
+              <button
+                type="button"
+                class="text-[var(--accent-cobalt)] hover:underline"
+                @click="activeTab = 'commits'"
+              >
+                查看提交拓扑 →
+              </button>
+            </div>
+            <IdeaRefPillGroup :refs="combinedBranchRefs" compact wrap />
+          </div>
+
           <!-- Three timestamps -->
           <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] p-3 text-[12px]">
             <div class="mb-2 text-[11px] font-medium text-[var(--text-muted)]">时间维度追踪</div>
@@ -462,6 +504,19 @@ async function handleGroupChange(e: Event) {
               <GitBranch class="h-3 w-3" /> 打开分支拓扑图
             </button>
           </div>
+
+          <!-- IDEA Multi-Ref Synced Branch Overview (e.g. origin & develop_sq | origin & master_sq) -->
+          <div
+            v-if="combinedBranchRefs.length > 0"
+            class="rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 px-2.5 py-2"
+          >
+            <div class="mb-1 flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)]">
+              <span>已关联本地与远端分支指针</span>
+              <span class="font-mono tabular-nums">{{ localBranches.length }} 本地</span>
+            </div>
+            <IdeaRefPillGroup :refs="combinedBranchRefs" compact wrap />
+          </div>
+
           <div class="flex items-center gap-1.5 pb-1">
             <input
               v-model="newBranchName"
@@ -483,18 +538,17 @@ async function handleGroupChange(e: Event) {
           <div
             v-for="b in localBranches"
             :key="b.id"
-            class="space-y-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2"
+            class="space-y-1.5 rounded-[var(--radius-item)] border px-3 py-2"
+            :class="
+              b.isCurrent
+                ? 'border-[var(--accent-cobalt)]/45 bg-[var(--accent-cobalt-bg)]/18'
+                : 'border-[var(--border-subtle)]'
+            "
           >
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <GitBranch
-                    class="h-3.5 w-3.5 shrink-0"
-                    :class="b.isCurrent ? 'text-[var(--accent-pulse)]' : 'text-[var(--text-muted)]'"
-                  />
-                  <span class="truncate font-mono text-[12px] font-medium text-[var(--text-primary)]">
-                    {{ b.name }}
-                  </span>
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <IdeaRefPillGroup :refs="buildBranchRefBadges(b)" compact />
                   <span
                     v-if="b.agentHint"
                     class="inline-flex items-center gap-0.5 rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0 text-[10px] text-[var(--accent-pulse)]"
@@ -503,13 +557,13 @@ async function handleGroupChange(e: Event) {
                     {{ b.agentHint }}
                   </span>
                 </div>
-                <div class="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+                <div class="mt-1 truncate text-[11px] text-[var(--text-muted)]">
                   {{ formatRelativeTime(b.lastCommitAt) }} · {{ b.lastCommitSubject || "暂无提交" }}
                 </div>
               </div>
 
-              <div class="shrink-0 tabular-nums text-[11px]">
-                <span v-if="b.isCurrent" class="mr-1.5 text-[var(--accent-pulse)]">当前分支</span>
+              <div class="shrink-0 whitespace-nowrap tabular-nums text-[11px]">
+                <span v-if="b.isCurrent" class="mr-1.5 font-medium text-[var(--accent-pulse)]">当前分支</span>
                 <span v-if="b.ahead > 0" class="inline-flex items-center text-[var(--accent-cobalt)]">
                   <ArrowUp class="h-3 w-3" />{{ b.ahead }}
                 </span>
@@ -563,75 +617,18 @@ async function handleGroupChange(e: Event) {
           </div>
         </div>
 
-        <!-- Tab 3: Commits -->
-        <div v-else-if="activeTab === 'commits'" class="space-y-1.5">
-          <div
-            v-for="c in detail.recentCommits"
-            :key="c.id"
-            class="group rounded-[var(--radius-item)] border border-transparent px-3 py-2 hover:border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]/60"
-          >
-            <button
-              type="button"
-              class="flex w-full items-start justify-between gap-2 text-left"
-              @click="timelineStore.selectCommit(c)"
-            >
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-primary)]">
-                  <GitCommitHorizontal class="h-3.5 w-3.5 shrink-0 text-[var(--accent-cobalt)]" />
-                  <span class="truncate">{{ c.subject }}</span>
-                </div>
-                <div class="mt-1 flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                  <span>{{ c.shortHash }}</span>
-                  <span v-if="c.branchHint">{{ c.branchHint }}</span>
-                  <span>{{ c.filesChanged }} 文件</span>
-                  <span class="text-[var(--accent-pulse)]">+{{ c.insertions }}</span>
-                  <span class="text-[var(--accent-crimson)]">−{{ c.deletions }}</span>
-                </div>
-              </div>
-              <span class="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
-                {{ formatRelativeTime(c.committedAt) }}
-              </span>
-            </button>
-            <div class="mt-1.5 flex flex-wrap items-center gap-1 text-[10.5px] opacity-85 group-hover:opacity-100">
-              <button
-                type="button"
-                class="whitespace-nowrap rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                :disabled="writeBusy"
-                title="生成一条新的反转提交来抵消这次改动，不改写历史，最安全"
-                @click="handleRevertCommit(c.commitHash, c.subject)"
-              >
-                撤销此提交
-              </button>
-              <button
-                type="button"
-                class="whitespace-nowrap rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                :disabled="writeBusy"
-                title="仅将这一条提交的改动复制到当前分支（执行前自动建快照）"
-                @click="handleCherryPick(c.commitHash, c.subject)"
-              >
-                提取此提交
-              </button>
-              <button
-                type="button"
-                class="inline-flex items-center gap-0.5 whitespace-nowrap rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]/40"
-                :disabled="writeBusy"
-                title="将分支回退到本次提交，但保留工作区代码改动以便重新修改（执行前自动建快照）"
-                @click="handleResetToCommit('mixed', c.commitHash, c.shortHash)"
-              >
-                <RotateCcw class="h-2.5 w-2.5" /> 回退(留改动)
-              </button>
-              <button
-                type="button"
-                class="whitespace-nowrap rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
-                :disabled="writeBusy"
-                title="将分支与工作区强制重置到此提交，丢弃当前未提交修改（执行前强制建安全快照）"
-                @click="handleResetToCommit('hard', c.commitHash, c.shortHash)"
-              >
-                彻底重置
-              </button>
-            </div>
-          </div>
-        </div>
+        <!-- Tab 3: Commits (Inline IDEA SVG DAG + Expandable Branch & Diff Detail) -->
+        <RepoCommitGraphTab
+          v-else-if="activeTab === 'commits'"
+          :repository-id="summary.id"
+          :write-busy="writeBusy"
+          :refresh-key="summary.status.updatedAt"
+          compact
+          @revert="handleRevertCommit"
+          @cherry-pick="handleCherryPick"
+          @reset="handleResetToCommit"
+          @navigate-topology="repoStore.closeRepoDetail()"
+        />
 
         <!-- Tab 4: Workspace -->
         <RepoWorkspaceActions

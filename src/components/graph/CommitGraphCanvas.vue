@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
-import type { CommitGraphNode, CommitRefBadge } from "@/types/ipc";
+import type { CommitGraphNode } from "@/types/ipc";
 
 const props = defineProps<{
   nodes: CommitGraphNode[];
@@ -42,16 +43,6 @@ interface LayoutRow {
   topSegs: SegPath[];
   botSegs: SegPath[];
   maxCols: number;
-  mergedRefs: DisplayRefPill[];
-}
-
-export interface DisplayRefPill {
-  key: string;
-  kind: "merged" | "head" | "local" | "remote" | "tag";
-  label: string;
-  remotePrefix?: string;
-  branchName: string;
-  isCurrent: boolean;
 }
 
 function laneX(col: number): number {
@@ -60,66 +51,6 @@ function laneX(col: number): number {
 
 function laneColor(col: number): string {
   return LANE_COLORS[col % LANE_COLORS.length];
-}
-
-/** Merge matching local + remote refs on the same commit into IDEA style "origin & develop_sq" */
-function buildIdeaRefs(refs: CommitRefBadge[]): DisplayRefPill[] {
-  const pills: DisplayRefPill[] = [];
-  const locals = refs.filter((r) => r.kind === "head" || r.kind === "local");
-  const remotes = refs.filter((r) => r.kind === "remote");
-  const tags = refs.filter((r) => r.kind === "tag");
-  const usedRemotes = new Set<string>();
-
-  for (const loc of locals) {
-    const matchedRemote = remotes.find(
-      (rem) => !usedRemotes.has(rem.name) && rem.shortName === loc.shortName
-    );
-    if (matchedRemote) {
-      usedRemotes.add(matchedRemote.name);
-      const remotePrefix = matchedRemote.name.includes("/")
-        ? matchedRemote.name.split("/")[0]
-        : "origin";
-      pills.push({
-        key: `merged-${matchedRemote.name}-${loc.name}`,
-        kind: "merged",
-        label: `${remotePrefix} & ${loc.shortName}`,
-        remotePrefix,
-        branchName: loc.shortName,
-        isCurrent: loc.isCurrent,
-      });
-    } else {
-      pills.push({
-        key: `${loc.kind}-${loc.name}`,
-        kind: loc.kind === "head" ? "head" : "local",
-        label: loc.shortName,
-        branchName: loc.shortName,
-        isCurrent: loc.isCurrent,
-      });
-    }
-  }
-
-  for (const rem of remotes) {
-    if (usedRemotes.has(rem.name)) continue;
-    pills.push({
-      key: `remote-${rem.name}`,
-      kind: "remote",
-      label: rem.name,
-      branchName: rem.name,
-      isCurrent: false,
-    });
-  }
-
-  for (const t of tags) {
-    pills.push({
-      key: `tag-${t.name}`,
-      kind: "tag",
-      label: t.name,
-      branchName: t.name,
-      isCurrent: false,
-    });
-  }
-
-  return pills;
 }
 
 const layoutRows = computed<LayoutRow[]>(() => {
@@ -251,7 +182,6 @@ const layoutRows = computed<LayoutRow[]>(() => {
       topSegs,
       botSegs,
       maxCols: rowCols,
-      mergedRefs: buildIdeaRefs(node.refs),
     });
   }
 
@@ -353,78 +283,8 @@ const svgWidth = computed(() => {
         </span>
       </div>
 
-      <!-- IDEA-style Stacked Branch & Tag Badges (Screenshot 3 style) -->
-      <div v-if="row.mergedRefs.length > 0" class="flex shrink-0 items-center gap-2">
-        <span
-          v-for="pill in row.mergedRefs"
-          :key="pill.key"
-          class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[11px]"
-          :class="
-            pill.isCurrent
-              ? 'bg-[var(--surface-subtle)]/90 font-semibold text-[var(--text-primary)] ring-1 ring-[#c6c94f]/60'
-              : pill.kind === 'tag'
-                ? 'bg-[var(--accent-cobalt-bg)]/50 text-[var(--accent-cobalt)]'
-                : 'bg-[var(--surface-subtle)]/65 text-[var(--text-secondary)]'
-          "
-        >
-          <!-- Stacked dual IDEA tag icon for merged local & remote (origin & develop_sq) -->
-          <svg
-            v-if="pill.kind === 'merged'"
-            class="h-3.5 w-4 shrink-0"
-            viewBox="0 0 18 14"
-            fill="none"
-          >
-            <!-- Back remote purple tag -->
-            <path
-              d="M2.5 7L6.5 2.5H12.5V11.5H6.5L2.5 7Z"
-              stroke="#a78bfa"
-              stroke-width="1.35"
-              stroke-linejoin="round"
-            />
-            <!-- Front local green/gold tag -->
-            <path
-              d="M6.2 7L10.2 2.5H16.2V11.5H10.2L6.2 7Z"
-              fill="var(--surface-card)"
-              :stroke="pill.isCurrent ? '#eab308' : '#34d399'"
-              stroke-width="1.35"
-              stroke-linejoin="round"
-            />
-            <circle cx="13" cy="7" r="1.1" :fill="pill.isCurrent ? '#eab308' : '#34d399'" />
-          </svg>
-          <!-- Single tag icon for local / head / remote / tag -->
-          <svg v-else class="h-3.5 w-3.5 shrink-0" viewBox="0 0 14 14" fill="none">
-            <path
-              d="M2 7L6 2.5H12.2V11.5H6L2 7Z"
-              :stroke="
-                pill.kind === 'head'
-                  ? '#eab308'
-                  : pill.kind === 'local'
-                    ? '#34d399'
-                    : pill.kind === 'remote'
-                      ? '#a78bfa'
-                      : '#38bdf8'
-              "
-              stroke-width="1.35"
-              stroke-linejoin="round"
-            />
-            <circle
-              cx="9.2"
-              cy="7"
-              r="1.1"
-              :fill="
-                pill.kind === 'head'
-                  ? '#eab308'
-                  : pill.kind === 'local'
-                    ? '#34d399'
-                    : pill.kind === 'remote'
-                      ? '#a78bfa'
-                      : '#38bdf8'
-              "
-            />
-          </svg>
-          <span>{{ pill.label }}</span>
-        </span>
-      </div>
+      <!-- IDEA-style Stacked Branch & Tag Badges (origin & develop_sq | origin & master_sq) -->
+      <IdeaRefPillGroup v-if="row.node.refs.length > 0" :refs="row.node.refs" />
 
       <!-- Author & Relative Time (Right Aligned, IDEA Log style) -->
       <div class="hidden w-[92px] shrink-0 truncate text-right text-[11.5px] text-[var(--text-secondary)] sm:block">

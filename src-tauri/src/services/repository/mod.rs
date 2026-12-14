@@ -113,7 +113,7 @@ impl RepositoryCoordinator {
         notify_changes: bool,
     ) -> AppResult<String> {
         let (repo_id, _) = self
-            .sync_repository_path_inner(path, hint_type, app, reason, notify_changes, 5, true)
+            .sync_repository_path_inner(path, hint_type, app, reason, notify_changes, 20, true)
             .await?;
         Ok(repo_id)
     }
@@ -524,14 +524,21 @@ impl RepositoryCoordinator {
 
     pub async fn ensure_commit_files_loaded(&self, commit_id: &str) -> AppResult<()> {
         let detail = self.db.get_commit_detail(commit_id)?;
-        if !detail.files.is_empty() || detail.commit.files_changed == 0 {
+        if !detail.files.is_empty() || (detail.commit.files_changed == 0 && !detail.commit.is_merge) {
             return Ok(());
         }
         let repo = self.db.get_repository_summary(&detail.commit.repository_id)?;
         let path = PathBuf::from(&repo.root_path);
         let out = run_git_raw(
             &path,
-            &["show", "--format=", "--numstat", &detail.commit.commit_hash],
+            &[
+                "show",
+                "-m",
+                "--first-parent",
+                "--format=",
+                "--numstat",
+                &detail.commit.commit_hash,
+            ],
             10,
         )
         .await?;
@@ -559,7 +566,15 @@ impl RepositoryCoordinator {
             return Err(AppError::InvalidInput("无效的 Commit Hash".to_string()));
         }
 
-        let mut args = vec!["show", "--format=", "--patch", "--unified=3", commit_hash];
+        let mut args = vec![
+            "show",
+            "-m",
+            "--first-parent",
+            "--format=",
+            "--patch",
+            "--unified=3",
+            commit_hash,
+        ];
         if let Some(fp) = file_path.filter(|s| !s.is_empty()) {
             args.push("--");
             args.push(fp);
@@ -776,5 +791,65 @@ mod tests {
         assert!(!has_git_metadata_changed_since(&git_dir, &git_dir, &future_ts));
         let past_ts = (chrono::Utc::now() - chrono::Duration::seconds(60)).to_rfc3339();
         assert!(has_git_metadata_changed_since(&git_dir, &git_dir, &past_ts));
+    }
+
+    #[tokio::test]
+    async fn merge_commit_first_parent_numstat_and_diff_non_empty() {
+        let tmp = TempDir::new().unwrap();
+        let repo_dir = tmp.path().join("merge-sample");
+        std::fs::create_dir_all(&repo_dir).unwrap();
+        git(&repo_dir, &["init", "-b", "master_sq"]);
+        std::fs::write(repo_dir.join("base.txt"), "base\n").unwrap();
+        git(&repo_dir, &["add", "base.txt"]);
+        git(&repo_dir, &["commit", "-m", "chore: init"]);
+
+        git(&repo_dir, &["checkout", "-b", "develop_sq"]);
+        std::fs::write(repo_dir.join("feature.txt"), "feat line 1\nfeat line 2\n").unwrap();
+        git(&repo_dir, &["add", "feature.txt"]);
+        git(&repo_dir, &["commit", "-m", "feat: add feature file"]);
+
+        git(&repo_dir, &["checkout", "master_sq"]);
+        git(
+            &repo_dir,
+            &[
+                "merge",
+                "--no-ff",
+                "develop_sq",
+                "-m",
+                "Merge branch 'develop_sq' into master_sq",
+            ],
+        );
+
+        let db = Database::open_in_memory().unwrap();
+        let notifier = Arc::new(NotificationService::new());
+        let coord = RepositoryCoordinator::new(db.clone(), notifier);
+
+        let repo_id = coord
+            .sync_repository_path(&repo_dir, None, None, "test", false)
+            .await
+            .unwrap();
+        let detail = coord.get_repository_detail(&repo_id).unwrap();
+        let merge_commit = detail
+            .recent_commits
+            .iter()
+            .find(|c| c.is_merge)
+            .expect("should find merge commit");
+
+        assert!(
+            merge_commit.files_changed >= 1,
+            "merge commit should report >= 1 changed file via -m --first-parent, got {}",
+            merge_commit.files_changed
+        );
+        assert!(merge_commit.insertions >= 2);
+
+        let diff = coord
+            .get_commit_file_diff(&repo_id, &merge_commit.commit_hash, None)
+            .await
+            .unwrap();
+        assert!(
+            diff.diff_text.contains("feature.txt") && diff.diff_text.contains("+feat line 1"),
+            "merge commit diff should include first-parent file diff, got: {}",
+            diff.diff_text
+        );
     }
 }

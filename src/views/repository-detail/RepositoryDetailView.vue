@@ -9,14 +9,12 @@ import {
   Clock,
   Download,
   GitBranch,
-  GitCommitHorizontal,
   GitMerge,
   Layers,
   Lock,
   Pin,
   Plus,
   RefreshCw,
-  RotateCcw,
   Sparkles,
   Star,
   Trash2,
@@ -26,18 +24,22 @@ import { repositoriesApi } from "@/api/repositories";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
+import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
+import RepoCommitGraphTab from "@/components/repo/RepoCommitGraphTab.vue";
 import RepoWorkspaceActions from "@/components/repo/RepoWorkspaceActions.vue";
 import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useRepoWriteActions } from "@/composables/useRepoWriteActions";
 import { useRepositoriesStore } from "@/stores/repositories";
-import { useTimelineStore } from "@/stores/timeline";
+import {
+  buildBranchRefBadges,
+  buildCombinedLocalBranchBadges,
+} from "@/utils/branchRefs";
 import type { RepoDetail } from "@/types/ipc";
 
 const route = useRoute();
 const router = useRouter();
 const repoStore = useRepositoriesStore();
-const timelineStore = useTimelineStore();
 
 const detail = ref<RepoDetail | null>(null);
 const loading = ref(false);
@@ -73,6 +75,9 @@ async function submitNewBranch() {
 }
 const localBranches = computed(() => detail.value?.branches.filter((b) => !b.isRemote) ?? []);
 const remoteBranches = computed(() => detail.value?.branches.filter((b) => b.isRemote) ?? []);
+const combinedBranchRefs = computed(() =>
+  buildCombinedLocalBranchBadges(detail.value?.branches ?? [], 8)
+);
 const dirtyFiles = computed(() => summary.value?.status.workspaceItems ?? []);
 
 async function loadDetail() {
@@ -341,6 +346,22 @@ onMounted(loadDetail);
 
           <div class="p-4">
             <div v-if="activeSection === 'branches'" class="space-y-3">
+              <div
+                v-if="combinedBranchRefs.length > 0"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 px-3 py-2"
+              >
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                  <span class="text-[11px] text-[var(--text-muted)]">已同步分支脉络：</span>
+                  <IdeaRefPillGroup :refs="combinedBranchRefs" wrap />
+                </div>
+                <button
+                  type="button"
+                  class="gp-pressable inline-flex items-center gap-1 rounded border border-[var(--accent-cobalt)]/40 bg-[var(--accent-cobalt-bg)]/35 px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent-cobalt)] hover:opacity-90"
+                  @click="router.push({ path: '/branches', query: { repoId: summary.id } })"
+                >
+                  <GitBranch class="h-3.5 w-3.5" /> 打开分支拓扑图
+                </button>
+              </div>
               <div class="flex items-center gap-2">
                 <input
                   v-model="newBranchName"
@@ -366,9 +387,8 @@ onMounted(loadDetail);
                 :class="b.isCurrent ? 'border-[var(--accent-cobalt)]/45 bg-[var(--accent-cobalt-bg)]/25' : 'border-[var(--border-subtle)]'"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <div class="flex min-w-0 items-center gap-1.5 font-mono text-[12.5px]">
-                    <GitBranch class="h-3.5 w-3.5 shrink-0 text-[var(--accent-cobalt)]" />
-                    <span class="truncate font-semibold text-[var(--text-primary)]">{{ b.name }}</span>
+                  <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <IdeaRefPillGroup :refs="buildBranchRefBadges(b)" compact />
                     <span v-if="b.isCurrent" class="rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0 text-[10px] text-[var(--accent-pulse)]">当前</span>
                     <span v-if="b.isRemote" class="rounded bg-[var(--surface-subtle)] px-1.5 py-0 text-[10px] text-[var(--text-muted)]">远程</span>
                     <span v-if="b.agentHint" class="inline-flex items-center gap-0.5 rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0 text-[10px] text-[var(--accent-pulse)]">
@@ -422,71 +442,15 @@ onMounted(loadDetail);
               </div>
             </div>
 
-            <div v-else-if="activeSection === 'commits'" class="space-y-1.5">
-              <div
-                v-for="c in detail.recentCommits"
-                :key="c.id"
-                class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2 hover:bg-[var(--surface-hover)]/40"
-              >
-                <button
-                  type="button"
-                  class="min-w-0 flex-1 text-left"
-                  @click="timelineStore.selectCommit(c); router.push('/activity')"
-                >
-                  <div class="flex items-center gap-2">
-                    <GitCommitHorizontal class="h-3.5 w-3.5 shrink-0 text-[var(--accent-cobalt)]" />
-                    <span class="truncate text-[12.5px] font-medium text-[var(--text-primary)]">{{ c.subject }}</span>
-                  </div>
-                  <div class="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)]">
-                    <span>{{ c.shortHash }}</span>
-                    <span>·</span>
-                    <span class="font-sans">{{ c.authorName }}</span>
-                    <span>·</span>
-                    <span>{{ c.filesChanged }} 个文件 (+{{ c.effectiveInsertions }} / -{{ c.effectiveDeletions }})</span>
-                    <span>·</span>
-                    <span>{{ formatRelativeTime(c.committedAt) }}</span>
-                  </div>
-                </button>
-                <div class="flex shrink-0 flex-wrap items-center gap-1 text-[11px]">
-                  <button
-                    type="button"
-                    class="rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    :disabled="writeBusy"
-                    title="生成新提交抵消这次改动，不重写历史"
-                    @click="handleRevertCommit(c.commitHash, c.subject)"
-                  >
-                    撤销此提交
-                  </button>
-                  <button
-                    type="button"
-                    class="rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    :disabled="writeBusy"
-                    title="将该提交复制到当前分支"
-                    @click="handleCherryPick(c.commitHash, c.subject)"
-                  >
-                    提取此提交
-                  </button>
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]/40"
-                    :disabled="writeBusy"
-                    title="回退指针但保留工作区代码改动"
-                    @click="handleResetToCommit('mixed', c.commitHash, c.shortHash)"
-                  >
-                    <RotateCcw class="h-3 w-3" /> 回退(留改动)
-                  </button>
-                  <button
-                    type="button"
-                    class="rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
-                    :disabled="writeBusy"
-                    title="强制重置代码至此提交并丢弃未提交改动（执行前自动快照）"
-                    @click="handleResetToCommit('hard', c.commitHash, c.shortHash)"
-                  >
-                    彻底重置
-                  </button>
-                </div>
-              </div>
-            </div>
+            <RepoCommitGraphTab
+              v-else-if="activeSection === 'commits'"
+              :repository-id="summary.id"
+              :write-busy="writeBusy"
+              :refresh-key="summary.status.updatedAt"
+              @revert="handleRevertCommit"
+              @cherry-pick="handleCherryPick"
+              @reset="handleResetToCommit"
+            />
 
             <RepoWorkspaceActions
               v-else-if="activeSection === 'workspace'"

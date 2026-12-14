@@ -187,7 +187,7 @@ pub async fn inspect_repository_with_options(
         Vec::new()
     };
 
-    // Enrich up to `max_merge_diffs` merge commits with first-parent numstat
+    // Enrich up to `max_merge_diffs` merge commits with first-parent numstat (-m is REQUIRED for merge commits)
     let mut merge_diff_budget = max_merge_diffs;
     for commit in &mut commits {
         if commit.is_merge && commit.files.is_empty() && merge_diff_budget > 0 {
@@ -196,10 +196,11 @@ pub async fn inspect_repository_with_options(
                 &root_path,
                 &[
                     "diff-tree",
+                    "-m",
+                    "--first-parent",
                     "--no-commit-id",
                     "--numstat",
                     "-r",
-                    "--first-parent",
                     &commit.commit_hash,
                 ],
                 6,

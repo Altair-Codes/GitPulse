@@ -28,12 +28,14 @@ import EmptyState from "@/components/common/EmptyState.vue";
 import ConflictMergeModal from "@/components/diff/ConflictMergeModal.vue";
 import UnifiedSplitDiffViewer from "@/components/diff/UnifiedSplitDiffViewer.vue";
 import CommitGraphCanvas from "@/components/graph/CommitGraphCanvas.vue";
+import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useRepoWriteActions } from "@/composables/useRepoWriteActions";
 import { pushToast } from "@/composables/useToast";
 import { useBranchesStore } from "@/stores/branches";
 import { useRepositoriesStore } from "@/stores/repositories";
+import { buildBranchRefBadges } from "@/utils/branchRefs";
 import type {
   BranchCompareResult,
   BranchItem,
@@ -64,6 +66,11 @@ const graphSearch = ref("");
 
 // Selected commit & inline diff inspector (IDEA bottom pane)
 const selectedNode = ref<CommitGraphNode | null>(null);
+const pendingCommitHash = ref<string | null>(
+  typeof route.query.commitHash === "string" && route.query.commitHash
+    ? route.query.commitHash
+    : null
+);
 const commitDiffText = ref("");
 const commitDiffTruncated = ref(false);
 const commitDiffLoading = ref(false);
@@ -211,6 +218,18 @@ async function loadGraph(reset = true) {
     graphCurrentBranch.value = page.currentBranch;
     graphHasMore.value = page.hasMore;
     graphNodes.value = reset ? page.nodes : [...graphNodes.value, ...page.nodes];
+
+    if (pendingCommitHash.value) {
+      const target = graphNodes.value.find(
+        (n) =>
+          n.hash === pendingCommitHash.value ||
+          n.shortHash === pendingCommitHash.value
+      );
+      if (target) {
+        pendingCommitHash.value = null;
+        void selectCommitNode(target);
+      }
+    }
   } catch (err) {
     pushToast("加载分支拓扑图失败", "error", String(err));
   } finally {
@@ -459,11 +478,27 @@ watch(selectedRepoId, async (id) => {
 });
 
 watch(
-  () => route.query.repoId,
-  (id) => {
-    if (typeof id === "string" && id) {
+  () => [route.query.repoId, route.query.commitHash] as const,
+  ([id, commitHash]) => {
+    if (typeof commitHash === "string" && commitHash) {
+      pendingCommitHash.value = commitHash;
+      activeSubView.value = "topology";
+    }
+    if (typeof id === "string" && id && id !== selectedRepoId.value) {
       selectedRepoId.value = id;
       activeSubView.value = "topology";
+      return;
+    }
+    if (pendingCommitHash.value && graphNodes.value.length > 0) {
+      const target = graphNodes.value.find(
+        (n) =>
+          n.hash === pendingCommitHash.value ||
+          n.shortHash === pendingCommitHash.value
+      );
+      if (target) {
+        pendingCommitHash.value = null;
+        void selectCommitNode(target);
+      }
     }
   }
 );
@@ -525,6 +560,7 @@ onUnmounted(() => {
             @click="
               activeSubView = tab.id;
               if (tab.id === 'compare' && !compareResult && baseRef && targetRef) runBranchCompare();
+              if (tab.id === 'global') branchStore.loadBranches();
             "
           >
             <span>{{ tab.label }}</span>
@@ -1041,14 +1077,8 @@ onUnmounted(() => {
               @click="jumpToRepoTopology(b.repositoryId)"
             >
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                  <GitBranch
-                    class="h-3.5 w-3.5 shrink-0"
-                    :class="b.isCurrent ? 'text-[var(--accent-pulse)]' : 'text-[var(--text-muted)]'"
-                  />
-                  <span class="font-mono text-[12.5px] font-semibold text-[var(--text-primary)]">
-                    {{ b.name }}
-                  </span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <IdeaRefPillGroup :refs="buildBranchRefBadges(b)" compact />
                   <span class="rounded bg-[var(--surface-subtle)] px-1.5 py-0 text-[11px] text-[var(--text-secondary)]">
                     {{ b.repositoryName }}
                   </span>
