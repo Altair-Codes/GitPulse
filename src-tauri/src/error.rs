@@ -29,6 +29,9 @@ pub enum AppError {
 
     #[error("内部状态错误: {0}")]
     Internal(String),
+
+    #[error("安全护栏拦截: {0}")]
+    SafetyGuard(String),
 }
 
 #[derive(Debug, Serialize)]
@@ -53,6 +56,7 @@ impl Serialize for AppError {
             AppError::Platform(_) => "PLATFORM_ERROR",
             AppError::Serde(_) => "SERDE_ERROR",
             AppError::Internal(_) => "INTERNAL_ERROR",
+            AppError::SafetyGuard(_) => "SAFETY_GUARD",
         };
         SerializedError {
             code: code.to_string(),

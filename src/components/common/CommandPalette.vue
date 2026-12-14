@@ -12,11 +12,13 @@ import {
   BarChart3,
   FolderGit2,
   GitBranch,
+  History,
   Layers,
   LayoutDashboard,
   RefreshCw,
   Search,
   Settings,
+  ShieldCheck,
   SunMoon,
 } from "lucide-vue-next";
 import { useCommandPalette } from "@/composables/useCommandPalette";
@@ -48,6 +50,8 @@ const entries = computed<PaletteEntry[]>(() => {
     { id: "nav-branches", label: "分支视图", hint: "本地与跟踪分支", group: "导航", icon: GitBranch, run: () => router.push("/branches") },
     { id: "nav-worktrees", label: "Worktree 视图", hint: "独立工作树", group: "导航", icon: Layers, run: () => router.push("/worktrees") },
     { id: "nav-stats", label: "开发统计", hint: "7 天 / 30 天趋势", group: "导航", icon: BarChart3, run: () => router.push("/statistics") },
+    { id: "nav-safety", label: "安全快照（代码时光机）", hint: "恢复点与回滚保护", group: "导航", icon: ShieldCheck, run: () => router.push("/safety") },
+    { id: "nav-history", label: "操作历史审计", hint: "Git 写操作审计流", group: "导航", icon: History, run: () => router.push("/history") },
     { id: "nav-settings", label: "偏好设置", hint: "扫描与监听配置", group: "导航", icon: Settings, run: () => router.push("/settings") },
   ];
 

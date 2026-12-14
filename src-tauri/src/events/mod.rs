@@ -6,6 +6,7 @@ pub const EVENT_TIMELINE_UPDATED: &str = "gitpulse://timeline-updated";
 pub const EVENT_WATCHER_STATE: &str = "gitpulse://watcher-state";
 pub const EVENT_PLATFORM_CAPABILITIES: &str = "gitpulse://platform-capabilities";
 pub const EVENT_NAVIGATE: &str = "gitpulse://navigate";
+pub const EVENT_SAFETY_CHANGED: &str = "gitpulse://safety-changed";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -10,8 +10,11 @@ pub mod tray;
 
 use crate::database::Database;
 use crate::events::EVENT_PLATFORM_CAPABILITIES;
+use crate::services::git_write::locks::RepoWriteLockPool;
+use crate::services::git_write::GitWriteEngine;
 use crate::services::notification::NotificationService;
 use crate::services::repository::RepositoryCoordinator;
+use crate::services::safety::SnapshotService;
 use crate::services::watcher::WatcherEngine;
 use std::sync::Arc;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -45,10 +48,20 @@ pub fn run() {
             let notifier = Arc::new(NotificationService::new());
             let coordinator = RepositoryCoordinator::new(db.clone(), notifier);
             let watcher = WatcherEngine::new(coordinator.clone());
+            let lock_pool = RepoWriteLockPool::new();
+            let snapshot_service = SnapshotService::new(db.clone(), lock_pool.clone());
+            let git_writer = GitWriteEngine::new(
+                db.clone(),
+                coordinator.clone(),
+                snapshot_service.clone(),
+                lock_pool,
+            );
 
             app.manage(db.clone());
             app.manage(coordinator.clone());
             app.manage(watcher.clone());
+            app.manage(snapshot_service);
+            app.manage(git_writer);
 
             // Build main window conditionally per OS
             let mut win_builder =
@@ -176,6 +189,36 @@ pub fn run() {
             commands::classification::remove_repository_tag,
             commands::diagnostics::get_diagnostics_snapshot,
             commands::diagnostics::clear_diagnostic_logs,
+            commands::safety::get_safety_overview,
+            commands::safety::list_snapshots,
+            commands::safety::create_manual_snapshot,
+            commands::safety::preview_snapshot_restore,
+            commands::safety::get_snapshot_diff,
+            commands::safety::restore_snapshot,
+            commands::safety::toggle_snapshot_pinned,
+            commands::safety::delete_snapshot,
+            commands::safety::cleanup_expired_snapshots,
+            commands::safety::list_operation_history,
+            commands::git_write::git_stage_files,
+            commands::git_write::git_unstage_files,
+            commands::git_write::git_commit,
+            commands::git_write::git_switch_branch,
+            commands::git_write::git_create_branch,
+            commands::git_write::git_delete_branch,
+            commands::git_write::git_reset,
+            commands::git_write::git_revert,
+            commands::git_write::git_merge,
+            commands::git_write::git_rebase,
+            commands::git_write::git_cherry_pick,
+            commands::git_write::git_list_stashes,
+            commands::git_write::git_stash_save,
+            commands::git_write::git_stash_pop,
+            commands::git_write::git_stash_apply,
+            commands::git_write::git_stash_drop,
+            commands::git_write::git_clean_untracked,
+            commands::git_write::git_pull,
+            commands::git_write::git_push,
+            commands::git_write::git_abort_operation,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GitPulse");

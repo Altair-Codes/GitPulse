@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Activity, FolderPlus, Plus, Trash2 } from "lucide-vue-next";
+import { Activity, FolderPlus, Plus, ShieldCheck, Trash2 } from "lucide-vue-next";
 import { isTauriRuntime } from "@/api/client";
 import ClassificationRulesPanel from "@/components/settings/ClassificationRulesPanel.vue";
 import { useAppStore } from "@/stores/app";
@@ -10,6 +10,24 @@ import type { ThemeMode, VibrancyMode } from "@/types/ipc";
 const appStore = useAppStore();
 const manualPath = ref("");
 const newExclusion = ref("");
+const newProtectedBranch = ref("");
+
+async function handleAddProtectedBranch() {
+  const val = newProtectedBranch.value.trim();
+  if (!val) return;
+  if (!appStore.settings.protectedBranches.includes(val)) {
+    await appStore.updateSettings({
+      protectedBranches: [...appStore.settings.protectedBranches, val],
+    });
+  }
+  newProtectedBranch.value = "";
+}
+
+async function removeProtectedBranch(pat: string) {
+  await appStore.updateSettings({
+    protectedBranches: appStore.settings.protectedBranches.filter((b) => b !== pat),
+  });
+}
 
 const themeOptions: { id: ThemeMode; label: string }[] = [
   { id: "light", label: "白日" },
@@ -46,7 +64,7 @@ async function handleAddExclusion() {
           <div class="flex items-center gap-2">
             <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">系统偏好与自动化控制</h2>
             <span class="rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--accent-pulse)]">
-              GitPulse v0.2.0
+              GitPulse v0.3.0
             </span>
           </div>
           <p class="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
@@ -63,6 +81,123 @@ async function handleAddExclusion() {
           监听与性能诊断
         </button>
       </div>
+
+      <!-- Safety Snapshot & Write Guardrails (Phase 2) -->
+      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+        <div class="flex items-center gap-2">
+          <ShieldCheck class="h-4 w-4 text-[var(--accent-pulse)]" />
+          <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">安全快照与写操作护栏</h2>
+        </div>
+        <p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+          执行 Merge、Rebase、Reset、删除分支、清理未跟踪文件及 Stash Pop 前自动建快照；快照失败自动中止写操作
+        </p>
+
+        <div class="mt-3 divide-y divide-[var(--border-subtle)]/60 text-[12.5px]">
+          <div class="flex items-center justify-between py-2.5">
+            <div>
+              <div class="font-medium text-[var(--text-primary)]">快照默认保留天数</div>
+              <div class="text-[11.5px] text-[var(--text-muted)]">置顶快照不受自动过期天数影响</div>
+            </div>
+            <input
+              type="number"
+              min="1"
+              max="365"
+              :value="appStore.settings.snapshotRetentionDays"
+              class="h-7 w-20 rounded border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 text-right font-mono tabular-nums text-[12px]"
+              @change="
+                (e) =>
+                  appStore.updateSettings({
+                    snapshotRetentionDays: Math.max(1, Number((e.target as HTMLInputElement).value) || 30),
+                  })
+              "
+            />
+          </div>
+
+          <div class="flex items-center justify-between py-2.5">
+            <div>
+              <div class="font-medium text-[var(--text-primary)]">本地快照磁盘配额（MB）</div>
+              <div class="text-[11.5px] text-[var(--text-muted)]">超限时按 LRU 清理非置顶旧快照，默认 500 MB</div>
+            </div>
+            <input
+              type="number"
+              min="50"
+              max="20480"
+              :value="appStore.settings.snapshotMaxMb"
+              class="h-7 w-20 rounded border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 text-right font-mono tabular-nums text-[12px]"
+              @change="
+                (e) =>
+                  appStore.updateSettings({
+                    snapshotMaxMb: Math.max(50, Number((e.target as HTMLInputElement).value) || 500),
+                  })
+              "
+            />
+          </div>
+
+          <div class="py-2.5">
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-medium text-[var(--text-primary)]">受保护分支规则</div>
+                <div class="text-[11.5px] text-[var(--text-muted)]">
+                  命中以下分支执行危险写操作或推送时必须输入完整分支名二次确认（支持尾通配 *）
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input
+                  v-model="newProtectedBranch"
+                  type="text"
+                  placeholder="例如：prod/*"
+                  class="h-7 w-32 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 font-mono text-[11.5px] text-[var(--text-primary)] focus:outline-none"
+                  @keydown.enter="handleAddProtectedBranch"
+                />
+                <button
+                  type="button"
+                  class="gp-pressable inline-flex h-7 items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-2 text-[11.5px]"
+                  @click="handleAddProtectedBranch"
+                >
+                  <Plus class="h-3.5 w-3.5" /> 添加
+                </button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <span
+                v-for="pat in appStore.settings.protectedBranches"
+                :key="pat"
+                class="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--accent-cobalt)]/35 bg-[var(--accent-cobalt-bg)]/40 px-2 py-0.5 font-mono text-[11px] text-[var(--accent-cobalt)]"
+              >
+                {{ pat }}
+                <button
+                  type="button"
+                  class="hover:text-[var(--accent-crimson)]"
+                  title="移除规则"
+                  @click="removeProtectedBranch(pat)"
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between py-2.5">
+            <div>
+              <div class="font-medium text-[var(--accent-crimson)]">允许强制推送（Force Push）</div>
+              <div class="text-[11.5px] text-[var(--text-muted)]">
+                默认关闭。启用后仍需输入完整目标分支名二次确认才可执行，切勿对团队共享分支使用
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              :checked="appStore.settings.allowForcePush"
+              class="h-4 w-4 accent-[var(--accent-crimson)]"
+              @change="
+                (e) =>
+                  appStore.updateSettings({
+                    allowForcePush: (e.target as HTMLInputElement).checked,
+                  })
+              "
+            />
+          </div>
+        </div>
+      </section>
 
       <!-- Auto Classification Rules (Primary Feature) -->
       <ClassificationRulesPanel />

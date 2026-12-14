@@ -1,0 +1,1628 @@
+pub mod locks;
+
+use crate::database::safety::InsertOperationHistoryInput;
+use crate::database::Database;
+use crate::error::{AppError, AppResult};
+use crate::events::EVENT_SAFETY_CHANGED;
+use crate::models::{OperationResult, RepoSummary, StashItem};
+use crate::services::git::{
+    matches_protected_branch, run_git_raw, run_git_write_raw, validate_commit_hash,
+    validate_ref_name, validate_relative_path,
+};
+use crate::services::git_write::locks::RepoWriteLockPool;
+use crate::services::repository::RepositoryCoordinator;
+use crate::services::safety::SnapshotService;
+use chrono::Utc;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+use tauri::{AppHandle, Emitter};
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct GitWriteEngine {
+    pub db: Database,
+    pub coordinator: RepositoryCoordinator,
+    pub snapshots: SnapshotService,
+    pub lock_pool: RepoWriteLockPool,
+}
+
+enum PreSnapshotMode {
+    None,
+    Workspace { trigger_op: String, label: String },
+    BranchTip {
+        trigger_op: String,
+        branch_name: String,
+        branch_oid: String,
+        label: String,
+    },
+}
+
+impl GitWriteEngine {
+    pub fn new(
+        db: Database,
+        coordinator: RepositoryCoordinator,
+        snapshots: SnapshotService,
+        lock_pool: RepoWriteLockPool,
+    ) -> Self {
+        Self {
+            db,
+            coordinator,
+            snapshots,
+            lock_pool,
+        }
+    }
+
+    async fn load_repo_and_check(&self, repo_id: &str) -> AppResult<(RepoSummary, PathBuf)> {
+        let repo = self.db.get_repository_summary(repo_id)?;
+        let root = PathBuf::from(&repo.root_path);
+        if !root.exists() {
+            return Err(AppError::NotFound(format!(
+                "仓库目录不存在: {}",
+                repo.root_path
+            )));
+        }
+        if matches!(repo.repo_type, crate::models::RepoType::Bare) {
+            return Err(AppError::InvalidInput(
+                "Bare 仓库不支持工作区写操作".to_string(),
+            ));
+        }
+        Ok((repo, root))
+    }
+
+    async fn record_and_finish(
+        &self,
+        repo: &RepoSummary,
+        root: &Path,
+        operation_type: &str,
+        args_summary: &str,
+        pre_mode: PreSnapshotMode,
+        op_future: impl std::future::Future<Output = AppResult<String>>,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let started = Instant::now();
+        let history_id = Uuid::new_v4().to_string();
+        let before_branch = live_branch(root).await;
+        let before_head = live_head(root).await;
+
+        let snapshot_id = match pre_mode {
+            PreSnapshotMode::None => None,
+            PreSnapshotMode::Workspace { trigger_op, label } => {
+                match self
+                    .snapshots
+                    .create_snapshot_locked(repo, &trigger_op, &label)
+                    .await
+                {
+                    Ok(snap) => Some(snap.id),
+                    Err(err) => {
+                        let _ = self.db.insert_operation_history(&InsertOperationHistoryInput {
+                            id: history_id,
+                            repository_id: repo.id.clone(),
+                            operation_type: operation_type.to_string(),
+                            args_summary: args_summary.to_string(),
+                            before_branch,
+                            before_head,
+                            after_branch: None,
+                            after_head: None,
+                            snapshot_id: None,
+                            status: "aborted".to_string(),
+                            error_message: Some(format!("写前快照失败，已中止操作: {err}")),
+                            duration_ms: started.elapsed().as_millis() as i64,
+                            created_at: Utc::now().to_rfc3339(),
+                        });
+                        return Err(AppError::SafetyGuard(format!(
+                            "强制安全快照创建失败，操作已中止，未改动工作区或历史: {err}"
+                        )));
+                    }
+                }
+            }
+            PreSnapshotMode::BranchTip {
+                trigger_op,
+                branch_name,
+                branch_oid,
+                label,
+            } => {
+                match self
+                    .snapshots
+                    .create_branch_backup_snapshot_locked(
+                        repo,
+                        &trigger_op,
+                        &branch_name,
+                        &branch_oid,
+                        &label,
+                    )
+                    .await
+                {
+                    Ok(snap) => Some(snap.id),
+                    Err(err) => {
+                        let _ = self.db.insert_operation_history(&InsertOperationHistoryInput {
+                            id: history_id,
+                            repository_id: repo.id.clone(),
+                            operation_type: operation_type.to_string(),
+                            args_summary: args_summary.to_string(),
+                            before_branch,
+                            before_head,
+                            after_branch: None,
+                            after_head: None,
+                            snapshot_id: None,
+                            status: "aborted".to_string(),
+                            error_message: Some(format!("分支保护快照失败，已中止操作: {err}")),
+                            duration_ms: started.elapsed().as_millis() as i64,
+                            created_at: Utc::now().to_rfc3339(),
+                        });
+                        return Err(AppError::SafetyGuard(format!(
+                            "强制分支保护快照创建失败，操作已中止: {err}"
+                        )));
+                    }
+                }
+            }
+        };
+
+        let res = op_future.await;
+        let after_branch = live_branch(root).await;
+        let after_head = live_head(root).await;
+        let duration_ms = started.elapsed().as_millis() as i64;
+
+        match res {
+            Ok(msg) => {
+                let _ = self.db.insert_operation_history(&InsertOperationHistoryInput {
+                    id: history_id.clone(),
+                    repository_id: repo.id.clone(),
+                    operation_type: operation_type.to_string(),
+                    args_summary: args_summary.to_string(),
+                    before_branch: before_branch.clone(),
+                    before_head: before_head.clone(),
+                    after_branch: after_branch.clone(),
+                    after_head: after_head.clone(),
+                    snapshot_id: snapshot_id.clone(),
+                    status: "success".to_string(),
+                    error_message: None,
+                    duration_ms,
+                    created_at: Utc::now().to_rfc3339(),
+                });
+
+                let _ = self
+                    .coordinator
+                    .sync_repository_path(
+                        root,
+                        Some(repo.repo_type.clone()),
+                        app,
+                        operation_type,
+                        false,
+                    )
+                    .await;
+                if let Some(handle) = app {
+                    let _ = handle.emit(EVENT_SAFETY_CHANGED, &repo.id);
+                }
+
+                Ok(OperationResult {
+                    success: true,
+                    operation_type: operation_type.to_string(),
+                    message: msg,
+                    before_branch,
+                    after_branch,
+                    before_head,
+                    after_head,
+                    snapshot_id,
+                    history_id,
+                })
+            }
+            Err(err) => {
+                let _ = self.db.insert_operation_history(&InsertOperationHistoryInput {
+                    id: history_id,
+                    repository_id: repo.id.clone(),
+                    operation_type: operation_type.to_string(),
+                    args_summary: args_summary.to_string(),
+                    before_branch,
+                    before_head,
+                    after_branch,
+                    after_head,
+                    snapshot_id,
+                    status: "failed".to_string(),
+                    error_message: Some(err.to_string()),
+                    duration_ms,
+                    created_at: Utc::now().to_rfc3339(),
+                });
+                if let Some(handle) = app {
+                    let _ = handle.emit(EVENT_SAFETY_CHANGED, &repo.id);
+                }
+                Err(err)
+            }
+        }
+    }
+
+    pub async fn stage_files(
+        &self,
+        repo_id: &str,
+        paths: Vec<String>,
+        all: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        if !all {
+            if paths.is_empty() {
+                return Err(AppError::InvalidInput("请选择要暂存的文件".to_string()));
+            }
+            for p in &paths {
+                validate_relative_path(p)?;
+            }
+        }
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let summary = if all {
+            "git add -A".to_string()
+        } else {
+            format!("git add {} file(s)", paths.len())
+        };
+        let root_ref = root.clone();
+        self.record_and_finish(
+            &repo,
+            &root,
+            "stage",
+            &summary,
+            PreSnapshotMode::None,
+            async move {
+                let out = if all {
+                    run_git_write_raw(&root_ref, &["add", "-A"], &[], 20).await?
+                } else {
+                    let mut args = vec!["add", "--"];
+                    for p in &paths {
+                        args.push(p.as_str());
+                    }
+                    run_git_write_raw(&root_ref, &args, &[], 20).await?
+                };
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(if all {
+                    "已暂存工作区全部改动".to_string()
+                } else {
+                    format!("已暂存 {} 个文件", paths.len())
+                })
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn unstage_files(
+        &self,
+        repo_id: &str,
+        paths: Vec<String>,
+        all: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        if !all {
+            if paths.is_empty() {
+                return Err(AppError::InvalidInput("请选择要取消暂存的文件".to_string()));
+            }
+            for p in &paths {
+                validate_relative_path(p)?;
+            }
+        }
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let summary = if all {
+            "unstage all".to_string()
+        } else {
+            format!("unstage {} file(s)", paths.len())
+        };
+        let root_ref = root.clone();
+        self.record_and_finish(
+            &repo,
+            &root,
+            "unstage",
+            &summary,
+            PreSnapshotMode::None,
+            async move {
+                let has_head = live_head(&root_ref).await.is_some();
+                let out = if has_head {
+                    let mut args = vec!["reset", "HEAD", "--"];
+                    if !all {
+                        for p in &paths {
+                            args.push(p.as_str());
+                        }
+                    } else {
+                        args.push(".");
+                    }
+                    run_git_write_raw(&root_ref, &args, &[], 20).await?
+                } else {
+                    let mut args = vec!["rm", "--cached", "-r", "--"];
+                    if !all {
+                        for p in &paths {
+                            args.push(p.as_str());
+                        }
+                    } else {
+                        args.push(".");
+                    }
+                    run_git_write_raw(&root_ref, &args, &[], 20).await?
+                };
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(if all {
+                    "已取消暂存全部文件".to_string()
+                } else {
+                    format!("已取消暂存 {} 个文件", paths.len())
+                })
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn commit(
+        &self,
+        repo_id: &str,
+        message: &str,
+        amend: bool,
+        confirm_branch_name: Option<&str>,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let trimmed = message.trim();
+        if trimmed.is_empty() {
+            return Err(AppError::InvalidInput("提交说明不能为空".to_string()));
+        }
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let settings = self.db.get_app_settings().unwrap_or_default();
+        let current_branch = live_branch(&root).await;
+        if amend {
+            if let Some(ref br) = current_branch {
+                if matches_protected_branch(br, &settings.protected_branches)
+                    && confirm_branch_name.map(str::trim) != Some(br.as_str())
+                {
+                    return Err(AppError::SafetyGuard(format!(
+                        "当前分支「{br}」受保护，执行 Amend 修改最近提交前请输入分支名确认"
+                    )));
+                }
+            }
+        }
+
+        let pre_mode = if amend {
+            PreSnapshotMode::Workspace {
+                trigger_op: "reset".to_string(),
+                label: "Amend 最近提交前自动快照".to_string(),
+            }
+        } else {
+            PreSnapshotMode::None
+        };
+
+        let first_line = trimmed.lines().next().unwrap_or(trimmed).to_string();
+        let summary = if amend {
+            format!("git commit --amend: {first_line}")
+        } else {
+            format!("git commit: {first_line}")
+        };
+        let msg_owned = trimmed.to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            if amend { "commit_amend" } else { "commit" },
+            &summary,
+            pre_mode,
+            async move {
+                let mut args = vec!["commit", "-m", msg_owned.as_str()];
+                if amend {
+                    args.push("--amend");
+                }
+                let out = run_git_write_raw(&root_ref, &args, &[], 30).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(if out.stderr.is_empty() {
+                        out.stdout_lossy()
+                    } else {
+                        out.stderr
+                    }));
+                }
+                Ok(format!("已创建提交: {first_line}"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn switch_branch(
+        &self,
+        repo_id: &str,
+        branch: &str,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let target = branch.trim();
+        validate_ref_name(&root, target).await?;
+
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let dirty = live_dirty_count(&root).await;
+        let pre_mode = if dirty > 0 {
+            PreSnapshotMode::Workspace {
+                trigger_op: "switch_branch".to_string(),
+                label: format!("工作区有 {dirty} 项改动，切换至 {target} 前自动快照"),
+            }
+        } else {
+            PreSnapshotMode::None
+        };
+
+        let target_owned = target.to_string();
+        let root_ref = root.clone();
+        self.record_and_finish(
+            &repo,
+            &root,
+            "switch_branch",
+            &format!("git checkout {target}"),
+            pre_mode,
+            async move {
+                let out = run_git_write_raw(&root_ref, &["checkout", &target_owned], &[], 20).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已切换到分支「{target_owned}」"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn create_branch(
+        &self,
+        repo_id: &str,
+        name: &str,
+        start_point: Option<&str>,
+        checkout: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let target = name.trim();
+        validate_ref_name(&root, target).await?;
+        if let Some(sp) = start_point.map(str::trim).filter(|s| !s.is_empty()) {
+            if sp.starts_with('-') || sp.contains('\0') {
+                return Err(AppError::InvalidInput("无效的起点引用".to_string()));
+            }
+        }
+
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let name_owned = target.to_string();
+        let sp_owned = start_point.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "create_branch",
+            &format!("create branch {target} (checkout={checkout})"),
+            PreSnapshotMode::None,
+            async move {
+                let mut args: Vec<String> = if checkout {
+                    vec!["checkout".into(), "-b".into(), name_owned.clone()]
+                } else {
+                    vec!["branch".into(), name_owned.clone()]
+                };
+                if let Some(sp) = sp_owned {
+                    args.push(sp);
+                }
+                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+                let out = run_git_write_raw(&root_ref, &refs, &[], 20).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(if checkout {
+                    format!("已创建并切换至分支「{name_owned}」")
+                } else {
+                    format!("已创建分支「{name_owned}」")
+                })
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn delete_branch(
+        &self,
+        repo_id: &str,
+        name: &str,
+        force: bool,
+        confirm_branch_name: Option<&str>,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let target = name.trim();
+        validate_ref_name(&root, target).await?;
+
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let current_branch = live_branch(&root).await;
+        if current_branch.as_deref() == Some(target) {
+            return Err(AppError::SafetyGuard(format!(
+                "无法删除当前检出的分支「{target}」，请先切换到其他分支"
+            )));
+        }
+
+        let settings = self.db.get_app_settings().unwrap_or_default();
+        if matches_protected_branch(target, &settings.protected_branches)
+            && confirm_branch_name.map(str::trim) != Some(target)
+        {
+            return Err(AppError::SafetyGuard(format!(
+                "「{target}」匹配受保护分支规则，删除前必须输入完整分支名确认"
+            )));
+        }
+
+        let full_ref = format!("refs/heads/{target}");
+        let oid_out = run_git_raw(&root, &["rev-parse", "--verify", &full_ref], 10).await?;
+        if oid_out.status_code != 0 {
+            return Err(AppError::NotFound(format!("本地分支不存在: {target}")));
+        }
+        let branch_oid = oid_out.stdout_lossy().trim().to_string();
+        let short_oid = &branch_oid[..7.min(branch_oid.len())];
+
+        let target_owned = target.to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "delete_branch",
+            &format!("delete branch {target} (tip={short_oid}, force={force})"),
+            PreSnapshotMode::BranchTip {
+                trigger_op: "delete_branch".to_string(),
+                branch_name: target.to_string(),
+                branch_oid: branch_oid.clone(),
+                label: format!("删除分支 {target} (Commit {short_oid}) 前自动保护"),
+            },
+            async move {
+                let flag = if force { "-D" } else { "-d" };
+                let out = run_git_write_raw(&root_ref, &["branch", flag, &target_owned], &[], 15)
+                    .await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!(
+                    "已删除分支「{target_owned}」，原提交 {short_oid} 已生成安全恢复点"
+                ))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn reset(
+        &self,
+        repo_id: &str,
+        mode: &str,
+        target: &str,
+        confirmed: bool,
+        confirm_branch_name: Option<&str>,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let reset_flag = match mode {
+            "soft" => "--soft",
+            "mixed" => "--mixed",
+            "hard" => "--hard",
+            other => {
+                return Err(AppError::InvalidInput(format!("不支持的 Reset 模式: {other}")));
+            }
+        };
+        if mode == "hard" && !confirmed {
+            return Err(AppError::SafetyGuard(
+                "Reset Hard 会丢弃工作区未提交改动，必须经过显式二次确认".to_string(),
+            ));
+        }
+
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let target_trimmed = target.trim();
+        if target_trimmed.is_empty() || target_trimmed.starts_with('-') {
+            return Err(AppError::InvalidInput("无效的 Reset 目标引用".to_string()));
+        }
+
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let settings = self.db.get_app_settings().unwrap_or_default();
+        if let Some(br) = live_branch(&root).await {
+            if matches_protected_branch(&br, &settings.protected_branches)
+                && mode != "soft"
+                && confirm_branch_name.map(str::trim) != Some(br.as_str())
+            {
+                return Err(AppError::SafetyGuard(format!(
+                    "当前分支「{br}」受保护，执行 Reset ({mode}) 前请输入分支名确认；若已推送建议改用 Revert"
+                )));
+            }
+        }
+
+        let target_owned = target_trimmed.to_string();
+        let mode_owned = mode.to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            &format!("reset_{mode_owned}"),
+            &format!("git reset {reset_flag} {target_trimmed}"),
+            PreSnapshotMode::Workspace {
+                trigger_op: "reset".to_string(),
+                label: format!("Reset ({mode}) 至 {target_trimmed} 前自动保护"),
+            },
+            async move {
+                let out = run_git_write_raw(
+                    &root_ref,
+                    &["reset", reset_flag, &target_owned],
+                    &[],
+                    20,
+                )
+                .await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已执行 Reset ({mode_owned}) 至 {target_owned}"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn revert_commit(
+        &self,
+        repo_id: &str,
+        commit_hash: &str,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        validate_commit_hash(commit_hash)?;
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let hash_owned = commit_hash.trim().to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "revert",
+            &format!("git revert --no-edit {hash_owned}"),
+            PreSnapshotMode::None,
+            async move {
+                let out = run_git_write_raw(
+                    &root_ref,
+                    &["revert", "--no-edit", &hash_owned],
+                    &[],
+                    30,
+                )
+                .await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已通过新提交安全撤销 {hash_owned}"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn merge_branch(
+        &self,
+        repo_id: &str,
+        source_branch: &str,
+        no_ff: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let src = source_branch.trim();
+        validate_ref_name(&root, src).await?;
+
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let src_owned = src.to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "merge",
+            &format!("git merge {} {src}", if no_ff { "--no-ff" } else { "" }),
+            PreSnapshotMode::Workspace {
+                trigger_op: "merge".to_string(),
+                label: format!("合并分支 {src} 前自动保护"),
+            },
+            async move {
+                let mut args = vec!["merge", "--no-edit"];
+                if no_ff {
+                    args.push("--no-ff");
+                }
+                args.push(&src_owned);
+                let out = run_git_write_raw(&root_ref, &args, &[], 30).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(if out.stderr.is_empty() {
+                        out.stdout_lossy()
+                    } else {
+                        out.stderr
+                    }));
+                }
+                Ok(format!("已合并分支「{src_owned}」到当前分支"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn rebase_branch(
+        &self,
+        repo_id: &str,
+        onto_branch: &str,
+        confirm_branch_name: Option<&str>,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let onto = onto_branch.trim();
+        validate_ref_name(&root, onto).await?;
+
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let settings = self.db.get_app_settings().unwrap_or_default();
+        if let Some(br) = live_branch(&root).await {
+            if matches_protected_branch(&br, &settings.protected_branches)
+                && confirm_branch_name.map(str::trim) != Some(br.as_str())
+            {
+                return Err(AppError::SafetyGuard(format!(
+                    "当前分支「{br}」受保护，执行 Rebase 改写提交历史前请输入分支名确认"
+                )));
+            }
+        }
+
+        let onto_owned = onto.to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "rebase",
+            &format!("git rebase {onto}"),
+            PreSnapshotMode::Workspace {
+                trigger_op: "rebase".to_string(),
+                label: format!("变基至 {onto} 前自动保护"),
+            },
+            async move {
+                let out = run_git_write_raw(&root_ref, &["rebase", &onto_owned], &[], 30).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(if out.stderr.is_empty() {
+                        out.stdout_lossy()
+                    } else {
+                        out.stderr
+                    }));
+                }
+                Ok(format!("已完成变基到「{onto_owned}」"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn cherry_pick(
+        &self,
+        repo_id: &str,
+        commit_hash: &str,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        validate_commit_hash(commit_hash)?;
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let hash_owned = commit_hash.trim().to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "cherry_pick",
+            &format!("git cherry-pick {hash_owned}"),
+            PreSnapshotMode::Workspace {
+                trigger_op: "cherry_pick".to_string(),
+                label: format!("Cherry-pick {hash_owned} 前自动保护"),
+            },
+            async move {
+                let out = run_git_write_raw(&root_ref, &["cherry-pick", &hash_owned], &[], 30).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已拣选提交 {hash_owned} 到当前分支"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn list_stashes(&self, repo_id: &str) -> AppResult<Vec<StashItem>> {
+        let (_, root) = self.load_repo_and_check(repo_id).await?;
+        let out = run_git_raw(
+            &root,
+            &["stash", "list", "--format=%gd%x1f%gs%x1f%cI"],
+            10,
+        )
+        .await?;
+        if out.status_code != 0 {
+            return Ok(Vec::new());
+        }
+        let mut items = Vec::new();
+        for (idx, line) in out.stdout_lossy().lines().enumerate() {
+            let parts: Vec<&str> = line.split('\x1f').collect();
+            if parts.is_empty() || parts[0].trim().is_empty() {
+                continue;
+            }
+            let reference = parts[0].trim().to_string();
+            let msg = parts.get(1).copied().unwrap_or("").trim().to_string();
+            let branch = extract_stash_branch(&msg);
+            let created_at = parts.get(2).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+            items.push(StashItem {
+                index: idx,
+                reference,
+                branch,
+                message: msg,
+                created_at,
+            });
+        }
+        Ok(items)
+    }
+
+    pub async fn stash_save(
+        &self,
+        repo_id: &str,
+        message: Option<&str>,
+        include_untracked: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let msg_clean = message.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        let root_ref = root.clone();
+        let summary = format!(
+            "git stash push {}",
+            msg_clean.as_deref().unwrap_or("(default)")
+        );
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "stash_save",
+            &summary,
+            PreSnapshotMode::None,
+            async move {
+                let mut args = vec!["stash", "push"];
+                if include_untracked {
+                    args.push("--include-untracked");
+                }
+                if let Some(ref m) = msg_clean {
+                    args.push("-m");
+                    args.push(m.as_str());
+                }
+                let out = run_git_write_raw(&root_ref, &args, &[], 20).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok("已暂存工作区修改到 Stash".to_string())
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn stash_pop(
+        &self,
+        repo_id: &str,
+        index: usize,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let stash_ref = format!("stash@{{{index}}}");
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "stash_pop",
+            &format!("git stash pop {stash_ref}"),
+            PreSnapshotMode::Workspace {
+                trigger_op: "stash_pop".to_string(),
+                label: format!("Pop {stash_ref} 前自动保护"),
+            },
+            async move {
+                let out =
+                    run_git_write_raw(&root_ref, &["stash", "pop", &stash_ref], &[], 20).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已应用并移除 {stash_ref}"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn stash_apply(
+        &self,
+        repo_id: &str,
+        index: usize,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let stash_ref = format!("stash@{{{index}}}");
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "stash_apply",
+            &format!("git stash apply {stash_ref}"),
+            PreSnapshotMode::None,
+            async move {
+                let out =
+                    run_git_write_raw(&root_ref, &["stash", "apply", &stash_ref], &[], 20).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已应用 {stash_ref}（保留记录）"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn stash_drop(
+        &self,
+        repo_id: &str,
+        index: usize,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let stash_ref = format!("stash@{{{index}}}");
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "stash_drop",
+            &format!("git stash drop {stash_ref}"),
+            PreSnapshotMode::Workspace {
+                trigger_op: "stash_pop".to_string(),
+                label: format!("丢弃 {stash_ref} 前工作区快照"),
+            },
+            async move {
+                let out =
+                    run_git_write_raw(&root_ref, &["stash", "drop", &stash_ref], &[], 15).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已丢弃 {stash_ref}"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn clean_untracked(
+        &self,
+        repo_id: &str,
+        paths: Vec<String>,
+        confirmed: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        if !confirmed {
+            return Err(AppError::SafetyGuard(
+                "清理未跟踪文件需要确认，并将在执行前自动创建快照备份".to_string(),
+            ));
+        }
+        if paths.is_empty() {
+            return Err(AppError::InvalidInput("请选择需要清理的未跟踪文件".to_string()));
+        }
+        for p in &paths {
+            validate_relative_path(p)?;
+        }
+
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        // Verify targets against actual untracked files before cleaning
+        let ls_out = run_git_raw(
+            &root,
+            &["ls-files", "--others", "--exclude-standard", "-z"],
+            15,
+        )
+        .await?;
+        if ls_out.status_code != 0 {
+            return Err(AppError::Git(ls_out.stderr));
+        }
+        let actual_untracked: HashSet<String> = ls_out
+            .stdout
+            .split(|b| *b == 0)
+            .filter(|b| !b.is_empty())
+            .map(|b| String::from_utf8_lossy(b).to_string())
+            .collect();
+
+        let targets: Vec<String> = paths
+            .into_iter()
+            .filter(|p| actual_untracked.contains(p))
+            .collect();
+        if targets.is_empty() {
+            return Err(AppError::InvalidInput(
+                "选中的文件不再是未跟踪状态，已放弃清理".to_string(),
+            ));
+        }
+
+        let count = targets.len();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "clean_untracked",
+            &format!("clean {count} untracked file(s)"),
+            PreSnapshotMode::Workspace {
+                trigger_op: "clean_untracked".to_string(),
+                label: format!("清理 {count} 个未跟踪文件前自动备份"),
+            },
+            async move {
+                let mut removed = 0usize;
+                for rel in targets {
+                    let full = root_ref.join(&rel);
+                    if full.is_file() || full.is_symlink() {
+                        std::fs::remove_file(&full)?;
+                        removed += 1;
+                    } else if full.is_dir() {
+                        std::fs::remove_dir_all(&full)?;
+                        removed += 1;
+                    }
+                }
+                Ok(format!("已安全清理 {removed} 个未跟踪文件（原文件已存入安全快照）"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn pull(
+        &self,
+        repo_id: &str,
+        rebase: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let root_ref = root.clone();
+        self.record_and_finish(
+            &repo,
+            &root,
+            "pull",
+            if rebase { "git pull --rebase" } else { "git pull" },
+            PreSnapshotMode::None,
+            async move {
+                let mut args = vec!["pull"];
+                if rebase {
+                    args.push("--rebase");
+                }
+                let out = run_git_write_raw(&root_ref, &args, &[], 45).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(if out.stderr.is_empty() {
+                        out.stdout_lossy()
+                    } else {
+                        out.stderr
+                    }));
+                }
+                Ok("已从远端拉取并更新当前分支".to_string())
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn push(
+        &self,
+        repo_id: &str,
+        force: bool,
+        force_with_lease: bool,
+        set_upstream: bool,
+        confirm_branch_name: Option<&str>,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let settings = self.db.get_app_settings().unwrap_or_default();
+        let current_branch = live_branch(&root).await;
+
+        if force || force_with_lease {
+            if !settings.allow_force_push {
+                return Err(AppError::SafetyGuard(
+                    "系统默认禁用强制推送（Force Push）。如需启用，请前往「偏好设置 -> 安全快照与写操作护栏」开启开关"
+                        .to_string(),
+                ));
+            }
+            let expected = current_branch.as_deref().unwrap_or("HEAD");
+            if confirm_branch_name.map(str::trim) != Some(expected) {
+                return Err(AppError::SafetyGuard(format!(
+                    "执行强制推送前必须输入当前分支名「{expected}」进行二次确认"
+                )));
+            }
+        } else if let Some(ref br) = current_branch {
+            if matches_protected_branch(br, &settings.protected_branches)
+                && confirm_branch_name.map(str::trim) != Some(br.as_str())
+            {
+                return Err(AppError::SafetyGuard(format!(
+                    "当前分支「{br}」受保护，推送前请输入分支名确认"
+                )));
+            }
+        }
+
+        let br_owned = current_branch.clone();
+        let root_ref = root.clone();
+        let summary = if force {
+            "git push --force".to_string()
+        } else if force_with_lease {
+            "git push --force-with-lease".to_string()
+        } else if set_upstream {
+            format!(
+                "git push -u origin {}",
+                current_branch.as_deref().unwrap_or("HEAD")
+            )
+        } else {
+            "git push".to_string()
+        };
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            if force || force_with_lease {
+                "push_force"
+            } else {
+                "push"
+            },
+            &summary,
+            PreSnapshotMode::None,
+            async move {
+                let mut args: Vec<String> = vec!["push".into()];
+                if force {
+                    args.push("--force".into());
+                } else if force_with_lease {
+                    args.push("--force-with-lease".into());
+                }
+                if set_upstream {
+                    let br = br_owned.ok_or_else(|| {
+                        AppError::InvalidInput("当前处于 Detached HEAD，无法设置上游推送".into())
+                    })?;
+                    args.push("-u".into());
+                    args.push("origin".into());
+                    args.push(br);
+                }
+                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+                let out = run_git_write_raw(&root_ref, &refs, &[], 45).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(if out.stderr.is_empty() {
+                        out.stdout_lossy()
+                    } else {
+                        out.stderr
+                    }));
+                }
+                Ok("已成功推送到远程仓库".to_string())
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn abort_in_progress(
+        &self,
+        repo_id: &str,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let git_dir = PathBuf::from(&repo.git_dir);
+        let op = if git_dir.join("rebase-merge").exists() || git_dir.join("rebase-apply").exists() {
+            "rebase"
+        } else if git_dir.join("MERGE_HEAD").exists() {
+            "merge"
+        } else if git_dir.join("CHERRY_PICK_HEAD").exists() {
+            "cherry-pick"
+        } else {
+            return Err(AppError::InvalidInput(
+                "当前仓库不存在进行中的合并、变基或拣选操作".to_string(),
+            ));
+        };
+
+        let root_ref = root.clone();
+        self.record_and_finish(
+            &repo,
+            &root,
+            "abort_operation",
+            &format!("git {op} --abort"),
+            PreSnapshotMode::None,
+            async move {
+                let out = run_git_write_raw(&root_ref, &[op, "--abort"], &[], 20).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已中止进行中的 {op} 操作"))
+            },
+            app,
+        )
+        .await
+    }
+}
+
+fn extract_stash_branch(msg: &str) -> Option<String> {
+    if let Some(rest) = msg.strip_prefix("WIP on ") {
+        return rest.split(':').next().map(|s| s.trim().to_string());
+    }
+    if let Some(rest) = msg.strip_prefix("On ") {
+        return rest.split(':').next().map(|s| s.trim().to_string());
+    }
+    None
+}
+
+async fn live_branch(root: &Path) -> Option<String> {
+    run_git_raw(root, &["branch", "--show-current"], 5)
+        .await
+        .ok()
+        .filter(|o| o.status_code == 0)
+        .map(|o| o.stdout_lossy().trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+async fn live_head(root: &Path) -> Option<String> {
+    run_git_raw(root, &["rev-parse", "--verify", "HEAD"], 5)
+        .await
+        .ok()
+        .filter(|o| o.status_code == 0)
+        .map(|o| o.stdout_lossy().trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+async fn live_dirty_count(root: &Path) -> usize {
+    run_git_raw(root, &["status", "--porcelain=v2", "-z"], 10)
+        .await
+        .ok()
+        .filter(|o| o.status_code == 0)
+        .map(|o| o.stdout.split(|b| *b == 0).filter(|b| !b.is_empty()).count())
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::git::inspector::inspect_repository_with_options;
+    use crate::services::notification::NotificationService;
+    use std::sync::Arc;
+    use tempfile::TempDir;
+
+    async fn setup_fixture() -> (
+        TempDir,
+        PathBuf,
+        Database,
+        SnapshotService,
+        GitWriteEngine,
+        String,
+    ) {
+        let dir = TempDir::new().expect("temp dir");
+        let repo_root = dir.path().join("demo-repo");
+        std::fs::create_dir_all(&repo_root).unwrap();
+        let snap_root = dir.path().join("snapshots");
+        std::fs::create_dir_all(&snap_root).unwrap();
+
+        let _ = run_git_write_raw(&repo_root, &["init"], &[], 10).await.unwrap();
+        let _ = run_git_write_raw(&repo_root, &["checkout", "-B", "main"], &[], 10)
+            .await
+            .unwrap();
+        let _ = run_git_write_raw(&repo_root, &["config", "user.name", "GitPulse Test"], &[], 5)
+            .await
+            .unwrap();
+        let _ = run_git_write_raw(
+            &repo_root,
+            &["config", "user.email", "test@gitpulse.local"],
+            &[],
+            5,
+        )
+        .await
+        .unwrap();
+
+        std::fs::write(repo_root.join(".gitignore"), "ignored.log\n").unwrap();
+        std::fs::write(repo_root.join("README.md"), "hello v1\n").unwrap();
+        let _ = run_git_write_raw(&repo_root, &["add", "README.md", ".gitignore"], &[], 10)
+            .await
+            .unwrap();
+        let commit_out = run_git_write_raw(&repo_root, &["commit", "-m", "init"], &[], 10)
+            .await
+            .unwrap();
+        assert_eq!(commit_out.status_code, 0, "initial commit failed");
+
+        let db = Database::open_in_memory_with_snapshot_dir(snap_root.clone()).unwrap();
+        let inspected = inspect_repository_with_options(&repo_root, None, 0)
+            .await
+            .unwrap();
+        let repo_id = db
+            .upsert_repository_and_status(&inspected.repo, &inspected.status)
+            .unwrap();
+
+        let lock_pool = RepoWriteLockPool::new();
+        let notifier = Arc::new(NotificationService::new());
+        let coordinator = RepositoryCoordinator::new(db.clone(), notifier);
+        let snapshots = SnapshotService::new(db.clone(), lock_pool.clone());
+        let writer = GitWriteEngine::new(db.clone(), coordinator, snapshots.clone(), lock_pool);
+
+        (dir, repo_root, db, snapshots, writer, repo_id)
+    }
+
+    #[tokio::test]
+    async fn snapshot_non_intrusive_and_untracked_large_file_skip() {
+        let (_dir, repo_root, db, snapshots, _writer, repo_id) = setup_fixture().await;
+        // Stage a tracked modification vs real index, leave another tracked change unstaged, plus untracked + ignored + >10MB files
+        std::fs::write(repo_root.join("staged.txt"), "staged\n").unwrap();
+        let _ = run_git_write_raw(&repo_root, &["add", "staged.txt"], &[], 5)
+            .await
+            .unwrap();
+        std::fs::write(repo_root.join("README.md"), "modified unstaged\n").unwrap();
+        std::fs::write(repo_root.join("notes.txt"), "important untracked\n").unwrap();
+        std::fs::write(repo_root.join("ignored.log"), "do not copy\n").unwrap();
+        // 10.5 MB binary file
+        std::fs::write(repo_root.join("huge.bin"), vec![1u8; 10 * 1024 * 1024 + 512 * 1024])
+            .unwrap();
+
+        let real_index_before = std::fs::read(repo_root.join(".git/index")).unwrap();
+        let head_before = live_head(&repo_root).await;
+
+        let repo = db.get_repository_summary(&repo_id).unwrap();
+        let snap = snapshots
+            .create_snapshot(&repo, "manual", "测试非侵入快照", None)
+            .await
+            .expect("create snapshot");
+
+        let real_index_after = std::fs::read(repo_root.join(".git/index")).unwrap();
+        assert_eq!(real_index_before, real_index_after, "real .git/index must remain untouched");
+        assert_eq!(head_before, live_head(&repo_root).await, "HEAD must remain untouched");
+
+        assert!(snap.untracked_files.contains(&"notes.txt".to_string()));
+        assert!(!snap.untracked_files.contains(&"ignored.log".to_string()));
+        assert!(!snap.untracked_files.contains(&"huge.bin".to_string()));
+        assert_eq!(snap.skipped_large_files.len(), 1);
+        assert_eq!(snap.skipped_large_files[0].path, "huge.bin");
+    }
+
+    #[tokio::test]
+    async fn dangerous_op_aborted_when_snapshot_fails() {
+        let dir = TempDir::new().unwrap();
+        let repo_root = dir.path().join("demo-abort");
+        std::fs::create_dir_all(&repo_root).unwrap();
+        let _ = run_git_write_raw(&repo_root, &["init"], &[], 10).await.unwrap();
+        let _ = run_git_write_raw(&repo_root, &["checkout", "-B", "feature/test"], &[], 10)
+            .await
+            .unwrap();
+        let _ = run_git_write_raw(&repo_root, &["config", "user.name", "GitPulse Test"], &[], 5)
+            .await
+            .unwrap();
+        let _ = run_git_write_raw(
+            &repo_root,
+            &["config", "user.email", "test@gitpulse.local"],
+            &[],
+            5,
+        )
+        .await
+        .unwrap();
+        std::fs::write(repo_root.join("README.md"), "v1\n").unwrap();
+        let _ = run_git_write_raw(&repo_root, &["add", "README.md"], &[], 10).await.unwrap();
+        let _ = run_git_write_raw(&repo_root, &["commit", "-m", "c1"], &[], 10)
+            .await
+            .unwrap();
+        std::fs::write(repo_root.join("untracked.txt"), "keep me\n").unwrap();
+
+        // Point snapshot root to an existing regular FILE so create_dir_all for backup fails
+        let blocker_file = dir.path().join("snapshot-blocker-file");
+        std::fs::write(&blocker_file, "blocker").unwrap();
+
+        let db = Database::open_in_memory_with_snapshot_dir(blocker_file).unwrap();
+        let inspected = inspect_repository_with_options(&repo_root, None, 0)
+            .await
+            .unwrap();
+        let repo_id = db
+            .upsert_repository_and_status(&inspected.repo, &inspected.status)
+            .unwrap();
+
+        let lock_pool = RepoWriteLockPool::new();
+        let notifier = Arc::new(NotificationService::new());
+        let coordinator = RepositoryCoordinator::new(db.clone(), notifier);
+        let snapshots = SnapshotService::new(db.clone(), lock_pool.clone());
+        let writer = GitWriteEngine::new(db.clone(), coordinator, snapshots, lock_pool);
+
+        let err = writer
+            .reset(&repo_id, "hard", "HEAD", true, None, None)
+            .await
+            .expect_err("reset must abort when snapshot creation fails");
+        assert!(matches!(err, AppError::SafetyGuard(_)));
+        assert!(repo_root.join("untracked.txt").exists(), "workspace must not be touched");
+
+        let history = db
+            .list_operation_history(Some(&repo_id), None, Some("aborted"), 10)
+            .unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].status, "aborted");
+    }
+
+    #[tokio::test]
+    async fn write_ops_end_to_end_and_snapshot_restore() {
+        let (_dir, repo_root, _db, snapshots, writer, repo_id) = setup_fixture().await;
+
+        // Create and switch to feature branch
+        let br_res = writer
+            .create_branch(&repo_id, "feature/e2e", None, true, None)
+            .await
+            .expect("create branch");
+        assert!(br_res.success);
+
+        // Stage & commit a file
+        std::fs::write(repo_root.join("app.txt"), "base line\n").unwrap();
+        writer
+            .stage_files(&repo_id, vec!["app.txt".into()], false, None)
+            .await
+            .expect("stage");
+        writer
+            .commit(&repo_id, "feat: add app.txt", false, None, None)
+            .await
+            .expect("commit");
+        let commit_before_reset = live_head(&repo_root).await.unwrap();
+
+        // Make tracked modification + untracked scratch file, then reset --hard (triggers auto-snapshot)
+        std::fs::write(repo_root.join("app.txt"), "wip uncommitted edit\n").unwrap();
+        std::fs::write(repo_root.join("wip-untracked.md"), "lost on hard reset? no!\n").unwrap();
+
+        let reset_res = writer
+            .reset(&repo_id, "hard", "HEAD~1", true, None, None)
+            .await
+            .expect("reset hard");
+        let auto_snap_id = reset_res.snapshot_id.expect("auto pre-reset snapshot id");
+        assert!(!repo_root.join("app.txt").exists(), "app.txt removed by reset HEAD~1");
+
+        // Restore full workspace from pre-reset snapshot
+        snapshots
+            .restore_snapshot(&auto_snap_id, "workspace", None, None, &writer.coordinator, None)
+            .await
+            .expect("restore workspace");
+        assert_eq!(
+            std::fs::read_to_string(repo_root.join("app.txt")).unwrap(),
+            "wip uncommitted edit\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(repo_root.join("wip-untracked.md")).unwrap(),
+            "lost on hard reset? no!\n"
+        );
+        assert_eq!(live_head(&repo_root).await.unwrap(), commit_before_reset);
+
+        // Clean up working tree and test revert + delete_branch + recover_branch
+        let _ = writer
+            .reset(&repo_id, "hard", "HEAD", true, None, None)
+            .await
+            .unwrap();
+        writer
+            .revert_commit(&repo_id, &commit_before_reset, None)
+            .await
+            .expect("revert");
+        assert!(!repo_root.join("app.txt").exists());
+
+        writer.switch_branch(&repo_id, "main", None).await.unwrap();
+        let del_res = writer
+            .delete_branch(&repo_id, "feature/e2e", true, Some("feature/e2e"), None)
+            .await
+            .expect("delete branch");
+        let del_snap_id = del_res.snapshot_id.expect("delete branch snapshot");
+
+        // Recover deleted branch
+        snapshots
+            .restore_snapshot(
+                &del_snap_id,
+                "recover_branch",
+                None,
+                Some("feature/e2e"),
+                &writer.coordinator,
+                None,
+            )
+            .await
+            .expect("recover branch");
+
+        let check_ref = run_git_raw(&repo_root, &["show-ref", "--verify", "refs/heads/feature/e2e"], 5)
+            .await
+            .unwrap();
+        assert_eq!(check_ref.status_code, 0, "deleted branch should be restored");
+    }
+
+    #[tokio::test]
+    async fn force_push_blocked_by_default_and_protected_branch_guard() {
+        let (_dir, _repo_root, db, _snapshots, writer, repo_id) = setup_fixture().await;
+
+        // Default allow_force_push == false
+        let err = writer
+            .push(&repo_id, true, false, false, Some("main"), None)
+            .await
+            .expect_err("force push must be blocked by default");
+        assert!(matches!(err, AppError::SafetyGuard(_)));
+
+        // Protected branch ('main') hard reset without confirm_branch_name must be blocked
+        let err_reset = writer
+            .reset(&repo_id, "hard", "HEAD", true, None, None)
+            .await
+            .expect_err("protected branch reset without branch confirmation must be blocked");
+        assert!(matches!(err_reset, AppError::SafetyGuard(_)));
+
+        // Deleting protected branch ('main') after switching away requires confirm_branch_name
+        writer
+            .create_branch(&repo_id, "other", None, true, None)
+            .await
+            .unwrap();
+        let err_del = writer
+            .delete_branch(&repo_id, "main", true, Some("wrong-name"), None)
+            .await
+            .expect_err("protected branch delete without matching confirmation must be blocked");
+        assert!(matches!(err_del, AppError::SafetyGuard(_)));
+
+        let history = db
+            .list_operation_history(Some(&repo_id), None, None, 10)
+            .unwrap();
+        assert!(!history.is_empty());
+    }
+
+    #[tokio::test]
+    async fn retention_cleanup_preserves_pinned_snapshots() {
+        let (_dir, repo_root, db, snapshots, _writer, repo_id) = setup_fixture().await;
+        let repo = db.get_repository_summary(&repo_id).unwrap();
+
+        // Create two snapshots and mark the first pinned, both expired in the past
+        let s1 = snapshots
+            .create_snapshot(&repo, "manual", "pinned-snap", None)
+            .await
+            .unwrap();
+        let s2 = snapshots
+            .create_snapshot(&repo, "manual", "expired-snap", None)
+            .await
+            .unwrap();
+
+        snapshots.toggle_pinned(&s1.id, true, None).unwrap();
+        db.with_conn(|c| {
+            c.execute(
+                "UPDATE safety_snapshots SET expires_at = '2020-01-01T00:00:00Z'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        let res = snapshots.cleanup_expired_snapshots(None).await.unwrap();
+        assert_eq!(res.deleted_count, 1);
+
+        assert!(db.get_snapshot(&s1.id).is_ok(), "pinned snapshot must be preserved");
+        assert!(db.get_snapshot(&s2.id).is_err(), "expired non-pinned snapshot must be removed");
+        assert!(live_head(&repo_root).await.is_some());
+    }
+}

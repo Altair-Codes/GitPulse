@@ -561,24 +561,28 @@ pub struct ExternalTool {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct AppSettings {
-    pub theme: String,                // system | light | dark
-    pub vibrancy_mode: String,        // auto | enabled | disabled
-    pub poll_interval_secs: u64,      // default 60
-    pub debounce_ms: u64,             // default 700
+    pub theme: String,                 // system | light | dark
+    pub vibrancy_mode: String,         // auto | enabled | disabled
+    pub poll_interval_secs: u64,       // default 60
+    pub debounce_ms: u64,              // default 700
     pub active_workspace_limit: usize, // default 30
-    pub close_to_tray: bool,          // default true
-    pub launch_at_login: bool,        // default false
-    pub notifications_enabled: bool,  // default true
-    pub do_not_disturb: bool,         // default false
-    pub notify_on_commit: bool,       // default true
-    pub notify_on_branch_change: bool,// default true
-    pub notify_on_anomaly: bool,      // default true
-    pub preferred_terminal: String,   // auto or tool id
-    pub preferred_ide: String,        // auto or tool id
-    pub custom_cli_command: String,   // e.g. "codex"
+    pub close_to_tray: bool,           // default true
+    pub launch_at_login: bool,         // default false
+    pub notifications_enabled: bool,   // default true
+    pub do_not_disturb: bool,          // default false
+    pub notify_on_commit: bool,        // default true
+    pub notify_on_branch_change: bool, // default true
+    pub notify_on_anomaly: bool,       // default true
+    pub preferred_terminal: String,    // auto or tool id
+    pub preferred_ide: String,         // auto or tool id
+    pub custom_cli_command: String,    // e.g. "codex"
     pub onboarding_completed: bool,
+    pub allow_force_push: bool,        // default false (disabled by default)
+    pub snapshot_retention_days: u64,  // default 30
+    pub snapshot_max_mb: u64,          // default 500
+    pub protected_branches: Vec<String>,
 }
 
 impl Default for AppSettings {
@@ -600,6 +604,133 @@ impl Default for AppSettings {
             preferred_ide: "auto".to_string(),
             custom_cli_command: "codex".to_string(),
             onboarding_completed: false,
+            allow_force_push: false,
+            snapshot_retention_days: 30,
+            snapshot_max_mb: 500,
+            protected_branches: vec![
+                "main".to_string(),
+                "master".to_string(),
+                "master_sq".to_string(),
+                "release/*".to_string(),
+            ],
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedLargeFile {
+    pub path: String,
+    pub size_bytes: u64,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SafetySnapshot {
+    pub id: String,
+    pub repository_id: String,
+    pub repository_name: String,
+    pub root_path: String,
+    pub common_git_dir: String,
+    pub trigger_op: String,
+    pub label: String,
+    pub branch_name: Option<String>,
+    pub head_oid: Option<String>,
+    pub git_ref: Option<String>,
+    pub tree_oid: Option<String>,
+    pub untracked_backup_dir: Option<String>,
+    pub untracked_file_count: i64,
+    pub untracked_files: Vec<String>,
+    pub skipped_large_files: Vec<SkippedLargeFile>,
+    pub staged_count: i64,
+    pub unstaged_count: i64,
+    pub size_bytes: u64,
+    pub is_pinned: bool,
+    pub expires_at: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SafetyOverview {
+    pub total_snapshots: i64,
+    pub pinned_snapshots: i64,
+    pub protected_repositories: i64,
+    pub total_size_bytes: u64,
+    pub retention_days: u64,
+    pub max_mb: u64,
+    pub allow_force_push: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotRestorePreview {
+    pub snapshot: SafetySnapshot,
+    pub current_branch: Option<String>,
+    pub current_head: Option<String>,
+    pub current_dirty_count: i64,
+    pub tracked_diff_summary: Vec<String>,
+    pub untracked_files_to_restore: Vec<String>,
+    pub warnings: Vec<String>,
+    pub is_shared_branch_warning: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotDiffPayload {
+    pub snapshot_id: String,
+    pub diff_text: String,
+    pub truncated: bool,
+    pub untracked_files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotCleanupResult {
+    pub deleted_count: usize,
+    pub freed_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationHistoryItem {
+    pub id: String,
+    pub repository_id: String,
+    pub repository_name: String,
+    pub operation_type: String,
+    pub args_summary: String,
+    pub before_branch: Option<String>,
+    pub before_head: Option<String>,
+    pub after_branch: Option<String>,
+    pub after_head: Option<String>,
+    pub snapshot_id: Option<String>,
+    pub status: String, // success | failed | aborted
+    pub error_message: Option<String>,
+    pub duration_ms: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationResult {
+    pub success: bool,
+    pub operation_type: String,
+    pub message: String,
+    pub before_branch: Option<String>,
+    pub after_branch: Option<String>,
+    pub before_head: Option<String>,
+    pub after_head: Option<String>,
+    pub snapshot_id: Option<String>,
+    pub history_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashItem {
+    pub index: usize,
+    pub reference: String,
+    pub branch: Option<String>,
+    pub message: String,
+    pub created_at: Option<String>,
 }

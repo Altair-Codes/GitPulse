@@ -5,10 +5,12 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  Camera,
   Clock,
-  FileCode2,
+  Download,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
   Layers,
   Lock,
   Maximize2,
@@ -16,17 +18,25 @@ import {
   Pin,
   Plus,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Star,
+  Trash2,
+  Upload,
   X,
 } from "lucide-vue-next";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
+import RepoWorkspaceActions from "@/components/repo/RepoWorkspaceActions.vue";
+import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
+import { useRepoWriteActions } from "@/composables/useRepoWriteActions";
+import { useAppStore } from "@/stores/app";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useTimelineStore } from "@/stores/timeline";
 
 const router = useRouter();
+const appStore = useAppStore();
 const repoStore = useRepositoriesStore();
 const timelineStore = useTimelineStore();
 
@@ -35,7 +45,33 @@ const activeTab = ref<"overview" | "commits" | "branches" | "workspace" | "workt
 );
 const addingTag = ref(false);
 const newTagName = ref("");
+const newBranchName = ref("");
 const resizing = ref(false);
+
+const detail = computed(() => repoStore.selectedDetail);
+const summary = computed(() => detail.value?.summary ?? null);
+
+const {
+  writeBusy,
+  dangerModal,
+  handleQuickSnapshot,
+  handlePull,
+  handlePush,
+  handleCreateBranch,
+  handleSwitchBranch,
+  handleMergeBranch,
+  handleRebaseBranch,
+  handleDeleteBranch,
+  handleRevertCommit,
+  handleCherryPick,
+  handleResetToCommit,
+} = useRepoWriteActions(() => summary.value);
+
+async function submitNewBranch() {
+  if (!newBranchName.value.trim()) return;
+  await handleCreateBranch(newBranchName.value, true);
+  newBranchName.value = "";
+}
 
 function startResize(startEvent: MouseEvent) {
   startEvent.preventDefault();
@@ -76,9 +112,6 @@ function openFullPage() {
   repoStore.closeRepoDetail();
   router.push(`/repositories/${id}`);
 }
-
-const detail = computed(() => repoStore.selectedDetail);
-const summary = computed(() => detail.value?.summary ?? null);
 
 const localBranches = computed(
   () => detail.value?.branches.filter((b) => !b.isRemote) ?? []
@@ -212,16 +245,48 @@ async function handleGroupChange(e: Event) {
           </span>
         </div>
 
-        <button
-          type="button"
-          class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
-          :disabled="repoStore.fetchingRemote"
-          title="显式执行非交互 git fetch 更新本地远程跟踪状态"
-          @click="repoStore.manualFetchSelectedRepo()"
-        >
-          <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': repoStore.fetchingRemote }" />
-          {{ repoStore.fetchingRemote ? "检查中..." : "检查远端" }}
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            :disabled="writeBusy"
+            title="创建当前工作区安全快照"
+            @click="handleQuickSnapshot"
+          >
+            <Camera class="h-3 w-3 text-[var(--accent-pulse)]" />
+            快照
+          </button>
+          <button
+            type="button"
+            class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            :disabled="writeBusy"
+            title="拉取远端更新 (git pull)"
+            @click="handlePull(false)"
+          >
+            <Download class="h-3 w-3" />
+            Pull
+          </button>
+          <button
+            type="button"
+            class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            :disabled="writeBusy"
+            :title="appStore.settings.allowForcePush ? '推送当前分支到远端' : '推送当前分支（Force Push 默认已禁用）'"
+            @click="handlePush(false)"
+          >
+            <Upload class="h-3 w-3" />
+            Push
+          </button>
+          <button
+            type="button"
+            class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            :disabled="repoStore.fetchingRemote"
+            title="显式执行非交互 git fetch 更新本地远程跟踪状态"
+            @click="repoStore.manualFetchSelectedRepo()"
+          >
+            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': repoStore.fetchingRemote }" />
+            {{ repoStore.fetchingRemote ? "检查中..." : "Fetch" }}
+          </button>
+        </div>
 
         <!-- Tags Strip -->
         <div class="flex w-full flex-wrap items-center gap-1.5 pt-1">
@@ -383,119 +448,182 @@ async function handleGroupChange(e: Event) {
         </div>
 
         <!-- Tab 2: Branches -->
-        <div v-else-if="activeTab === 'branches'" class="space-y-1.5">
+        <div v-else-if="activeTab === 'branches'" class="space-y-2">
+          <div class="flex items-center gap-1.5 pb-1">
+            <input
+              v-model="newBranchName"
+              type="text"
+              placeholder="新建分支名并切换..."
+              class="h-7 flex-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2.5 font-mono text-[11.5px] text-[var(--text-primary)] focus:border-[var(--accent-cobalt)] focus:outline-none"
+              @keydown.enter="submitNewBranch"
+            />
+            <button
+              type="button"
+              class="gp-pressable inline-flex h-7 items-center gap-1 rounded-[var(--radius-item)] bg-[var(--accent-cobalt)] px-2.5 text-[11px] font-medium text-white disabled:opacity-45"
+              :disabled="writeBusy || !newBranchName.trim()"
+              @click="submitNewBranch"
+            >
+              <Plus class="h-3 w-3" /> 新建分支
+            </button>
+          </div>
+
           <div
             v-for="b in localBranches"
             :key="b.id"
-            class="flex items-center justify-between gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2"
+            class="space-y-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2"
           >
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <GitBranch
-                  class="h-3.5 w-3.5 shrink-0"
-                  :class="b.isCurrent ? 'text-[var(--accent-pulse)]' : 'text-[var(--text-muted)]'"
-                />
-                <span class="truncate font-mono text-[12px] font-medium text-[var(--text-primary)]">
-                  {{ b.name }}
-                </span>
-                <span
-                  v-if="b.agentHint"
-                  class="inline-flex items-center gap-0.5 rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0 text-[10px] text-[var(--accent-pulse)]"
-                >
-                  <Sparkles class="h-2.5 w-2.5" />
-                  {{ b.agentHint }}
-                </span>
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <GitBranch
+                    class="h-3.5 w-3.5 shrink-0"
+                    :class="b.isCurrent ? 'text-[var(--accent-pulse)]' : 'text-[var(--text-muted)]'"
+                  />
+                  <span class="truncate font-mono text-[12px] font-medium text-[var(--text-primary)]">
+                    {{ b.name }}
+                  </span>
+                  <span
+                    v-if="b.agentHint"
+                    class="inline-flex items-center gap-0.5 rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0 text-[10px] text-[var(--accent-pulse)]"
+                  >
+                    <Sparkles class="h-2.5 w-2.5" />
+                    {{ b.agentHint }}
+                  </span>
+                </div>
+                <div class="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+                  {{ formatRelativeTime(b.lastCommitAt) }} · {{ b.lastCommitSubject || "暂无提交" }}
+                </div>
               </div>
-              <div class="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
-                {{ formatRelativeTime(b.lastCommitAt) }} · {{ b.lastCommitSubject || "暂无提交" }}
+
+              <div class="shrink-0 tabular-nums text-[11px]">
+                <span v-if="b.isCurrent" class="mr-1.5 text-[var(--accent-pulse)]">当前分支</span>
+                <span v-if="b.ahead > 0" class="inline-flex items-center text-[var(--accent-cobalt)]">
+                  <ArrowUp class="h-3 w-3" />{{ b.ahead }}
+                </span>
+                <span v-if="b.behind > 0" class="ml-1 inline-flex items-center text-[var(--accent-amber)]">
+                  <ArrowDown class="h-3 w-3" />{{ b.behind }}
+                </span>
+                <span v-if="!b.upstream" class="text-[var(--text-muted)]">未设置上游</span>
+                <span v-else-if="b.ahead === 0 && b.behind === 0" class="text-[var(--text-muted)]">
+                  已同步
+                </span>
               </div>
             </div>
 
-            <div class="shrink-0 tabular-nums text-[11px]">
-              <span v-if="b.isCurrent" class="mr-1.5 text-[var(--accent-pulse)]">当前分支</span>
-              <span v-if="b.ahead > 0" class="inline-flex items-center text-[var(--accent-cobalt)]">
-                <ArrowUp class="h-3 w-3" />{{ b.ahead }}
-              </span>
-              <span v-if="b.behind > 0" class="ml-1 inline-flex items-center text-[var(--accent-amber)]">
-                <ArrowDown class="h-3 w-3" />{{ b.behind }}
-              </span>
-              <span v-if="!b.upstream" class="text-[var(--text-muted)]">未设置上游</span>
-              <span v-else-if="b.ahead === 0 && b.behind === 0" class="text-[var(--text-muted)]">
-                已同步
-              </span>
+            <div v-if="!b.isCurrent" class="flex flex-wrap items-center gap-1 pt-0.5">
+              <button
+                type="button"
+                class="gp-pressable rounded border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                :disabled="writeBusy"
+                @click="handleSwitchBranch(b.name)"
+              >
+                切换
+              </button>
+              <button
+                type="button"
+                class="gp-pressable inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+                :disabled="writeBusy"
+                title="合并前自动创建快照"
+                @click="handleMergeBranch(b.name)"
+              >
+                <GitMerge class="h-2.5 w-2.5" /> 合并
+              </button>
+              <button
+                type="button"
+                class="gp-pressable rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+                :disabled="writeBusy"
+                title="变基前自动创建快照"
+                @click="handleRebaseBranch(b.name)"
+              >
+                变基到此
+              </button>
+              <button
+                type="button"
+                class="gp-pressable inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
+                :disabled="writeBusy"
+                title="删除前锁定最后提交快照"
+                @click="handleDeleteBranch(b.name, false)"
+              >
+                <Trash2 class="h-2.5 w-2.5" /> 删除
+              </button>
             </div>
           </div>
         </div>
 
         <!-- Tab 3: Commits -->
         <div v-else-if="activeTab === 'commits'" class="space-y-1.5">
-          <button
+          <div
             v-for="c in detail.recentCommits"
             :key="c.id"
-            type="button"
-            class="flex w-full items-start justify-between gap-2 rounded-[var(--radius-item)] border border-transparent px-3 py-2 text-left hover:border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]"
-            @click="timelineStore.selectCommit(c)"
+            class="group rounded-[var(--radius-item)] border border-transparent px-3 py-2 hover:border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]/60"
           >
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-primary)]">
-                <GitCommitHorizontal class="h-3.5 w-3.5 shrink-0 text-[var(--accent-cobalt)]" />
-                <span class="truncate">{{ c.subject }}</span>
+            <button
+              type="button"
+              class="flex w-full items-start justify-between gap-2 text-left"
+              @click="timelineStore.selectCommit(c)"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-primary)]">
+                  <GitCommitHorizontal class="h-3.5 w-3.5 shrink-0 text-[var(--accent-cobalt)]" />
+                  <span class="truncate">{{ c.subject }}</span>
+                </div>
+                <div class="mt-1 flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                  <span>{{ c.shortHash }}</span>
+                  <span v-if="c.branchHint">{{ c.branchHint }}</span>
+                  <span>{{ c.filesChanged }} 文件</span>
+                  <span class="text-[var(--accent-pulse)]">+{{ c.insertions }}</span>
+                  <span class="text-[var(--accent-crimson)]">−{{ c.deletions }}</span>
+                </div>
               </div>
-              <div class="mt-1 flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                <span>{{ c.shortHash }}</span>
-                <span v-if="c.branchHint">{{ c.branchHint }}</span>
-                <span>{{ c.filesChanged }} 文件</span>
-                <span class="text-[var(--accent-pulse)]">+{{ c.insertions }}</span>
-                <span class="text-[var(--accent-crimson)]">−{{ c.deletions }}</span>
-              </div>
+              <span class="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
+                {{ formatRelativeTime(c.committedAt) }}
+              </span>
+            </button>
+            <div class="mt-1.5 flex flex-wrap items-center gap-1 text-[10.5px] opacity-80 group-hover:opacity-100">
+              <button
+                type="button"
+                class="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                :disabled="writeBusy"
+                title="生成新提交撤销此提交（不重写历史）"
+                @click="handleRevertCommit(c.commitHash, c.subject)"
+              >
+                Revert
+              </button>
+              <button
+                type="button"
+                class="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                :disabled="writeBusy"
+                title="拣选前自动创建快照"
+                @click="handleCherryPick(c.commitHash, c.subject)"
+              >
+                Cherry-pick
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]/40"
+                :disabled="writeBusy"
+                @click="handleResetToCommit('mixed', c.commitHash, c.shortHash)"
+              >
+                <RotateCcw class="h-2.5 w-2.5" /> Reset Mixed
+              </button>
+              <button
+                type="button"
+                class="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
+                :disabled="writeBusy"
+                @click="handleResetToCommit('hard', c.commitHash, c.shortHash)"
+              >
+                Reset Hard
+              </button>
             </div>
-            <span class="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
-              {{ formatRelativeTime(c.committedAt) }}
-            </span>
-          </button>
+          </div>
         </div>
 
         <!-- Tab 4: Workspace -->
-        <div v-else-if="activeTab === 'workspace'" class="space-y-1.5">
-          <div
-            v-if="dirtyFiles.length === 0"
-            class="rounded-[var(--radius-item)] border border-dashed border-[var(--border-subtle)] py-8 text-center text-[12px] text-[var(--text-muted)]"
-          >
-            工作区干净，暂无未提交改动
-          </div>
-          <div
-            v-for="f in dirtyFiles"
-            :key="`${f.state}-${f.path}`"
-            class="flex items-center justify-between gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-1.5 text-[12px]"
-          >
-            <div class="flex min-w-0 items-center gap-2">
-              <FileCode2 class="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-              <span class="truncate font-mono text-[11px] text-[var(--text-primary)] selectable">
-                {{ f.path }}
-              </span>
-            </div>
-            <span
-              class="shrink-0 rounded-[var(--radius-pill)] px-1.5 py-0.5 text-[10px] font-medium"
-              :class="
-                f.state === 'conflicted'
-                  ? 'bg-[var(--accent-crimson-bg)] text-[var(--accent-crimson)]'
-                  : f.state === 'staged'
-                    ? 'bg-[var(--accent-pulse-bg)] text-[var(--accent-pulse)]'
-                    : 'bg-[var(--accent-amber-bg)] text-[var(--accent-amber)]'
-              "
-            >
-              {{
-                f.state === "conflicted"
-                  ? "冲突"
-                  : f.state === "staged"
-                    ? "已暂存"
-                    : f.state === "unstaged"
-                      ? "未暂存"
-                      : "未跟踪"
-              }}
-            </span>
-          </div>
-        </div>
+        <RepoWorkspaceActions
+          v-else-if="activeTab === 'workspace'"
+          :repo="summary"
+          @updated="repoStore.refreshSelectedRepo()"
+        />
 
         <!-- Tab 5: Worktrees -->
         <div v-else-if="activeTab === 'worktrees'" class="space-y-2">
@@ -531,6 +659,18 @@ async function handleGroupChange(e: Event) {
           </div>
         </div>
       </div>
+
+      <DangerousActionModal
+        :open="dangerModal.open"
+        :title="dangerModal.title"
+        :description="dangerModal.description"
+        :confirm-label="dangerModal.confirmLabel"
+        :auto-snapshot-notice="dangerModal.autoSnapshotNotice"
+        :required-branch-name="dangerModal.requiredBranchName"
+        :danger-level="dangerModal.dangerLevel"
+        @cancel="dangerModal.open = false"
+        @confirm="(t) => dangerModal.onConfirm(t)"
+      />
     </aside>
   </Transition>
 </template>

@@ -462,6 +462,10 @@ export interface AppSettings {
   preferredIde: string;
   customCliCommand: string;
   onboardingCompleted: boolean;
+  allowForcePush: boolean;
+  snapshotRetentionDays: number;
+  snapshotMaxMb: number;
+  protectedBranches: string[];
 }
 
 export interface ScanProgressPayload {
@@ -469,4 +473,104 @@ export interface ScanProgressPayload {
   scannedDirs: number;
   foundRepos: number;
   currentPath: string;
+}
+
+export interface SkippedLargeFile {
+  path: string;
+  sizeBytes: number;
+  reason: string;
+}
+
+export interface SafetySnapshot {
+  id: string;
+  repositoryId: string;
+  repositoryName: string;
+  rootPath: string;
+  commonGitDir: string;
+  triggerOp: string;
+  label: string;
+  branchName: string | null;
+  headOid: string | null;
+  gitRef: string | null;
+  treeOid: string | null;
+  untrackedBackupDir: string | null;
+  untrackedFileCount: number;
+  untrackedFiles: string[];
+  skippedLargeFiles: SkippedLargeFile[];
+  stagedCount: number;
+  unstagedCount: number;
+  sizeBytes: number;
+  isPinned: boolean;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface SafetyOverview {
+  totalSnapshots: number;
+  pinnedSnapshots: number;
+  protectedRepositories: number;
+  totalSizeBytes: number;
+  retentionDays: number;
+  maxMb: number;
+  allowForcePush: boolean;
+}
+
+export interface SnapshotRestorePreview {
+  snapshot: SafetySnapshot;
+  currentBranch: string | null;
+  currentHead: string | null;
+  currentDirtyCount: number;
+  trackedDiffSummary: string[];
+  untrackedFilesToRestore: string[];
+  warnings: string[];
+  isSharedBranchWarning: boolean;
+}
+
+export interface SnapshotDiffPayload {
+  snapshotId: string;
+  diffText: string;
+  truncated: boolean;
+  untrackedFiles: string[];
+}
+
+export interface SnapshotCleanupResult {
+  deletedCount: number;
+  freedBytes: number;
+}
+
+export interface OperationHistoryItem {
+  id: string;
+  repositoryId: string;
+  repositoryName: string;
+  operationType: string;
+  argsSummary: string;
+  beforeBranch: string | null;
+  beforeHead: string | null;
+  afterBranch: string | null;
+  afterHead: string | null;
+  snapshotId: string | null;
+  status: "success" | "failed" | "aborted" | string;
+  errorMessage: string | null;
+  durationMs: number;
+  createdAt: string;
+}
+
+export interface OperationResult {
+  success: boolean;
+  operationType: string;
+  message: string;
+  beforeBranch: string | null;
+  afterBranch: string | null;
+  beforeHead: string | null;
+  afterHead: string | null;
+  snapshotId: string | null;
+  historyId: string;
+}
+
+export interface StashItem {
+  index: number;
+  reference: string;
+  branch: string | null;
+  message: string;
+  createdAt: string | null;
 }

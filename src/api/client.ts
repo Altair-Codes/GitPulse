@@ -276,6 +276,10 @@ let mockSettings: AppSettings = {
   preferredIde: "auto",
   customCliCommand: "codex",
   onboardingCompleted: true,
+  allowForcePush: false,
+  snapshotRetentionDays: 30,
+  snapshotMaxMb: 500,
+  protectedBranches: ["main", "master", "master_sq", "release/*"],
 };
 
 export const browserMock = {

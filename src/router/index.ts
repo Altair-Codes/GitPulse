@@ -11,6 +11,8 @@ const router = createRouter({
     { path: "/worktrees", name: "worktrees", component: () => import("@/views/worktrees/WorktreesView.vue") },
     { path: "/pending", name: "pending", component: () => import("@/views/pending/PendingView.vue") },
     { path: "/statistics", name: "statistics", component: () => import("@/views/statistics/StatisticsView.vue") },
+    { path: "/safety", name: "safety", component: () => import("@/views/safety/SafetyCenterView.vue") },
+    { path: "/history", name: "history", component: () => import("@/views/history/OperationHistoryView.vue") },
     { path: "/settings", name: "settings", component: () => import("@/views/settings/SettingsView.vue") },
   ],
 });

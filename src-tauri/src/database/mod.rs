@@ -3,6 +3,7 @@ pub mod classification;
 pub mod commits;
 pub mod diagnostics;
 pub mod repositories;
+pub mod safety;
 pub mod settings;
 
 use crate::error::AppResult;
@@ -12,11 +13,13 @@ use std::sync::{Arc, Mutex};
 
 const MIGRATION_0001: &str = include_str!("../../migrations/0001_init.sql");
 const MIGRATION_0002: &str = include_str!("../../migrations/0002_v2_foundation.sql");
+const MIGRATION_0003: &str = include_str!("../../migrations/0003_safety_and_write_ops.sql");
 
 #[derive(Clone)]
 pub struct Database {
     conn: Arc<Mutex<Connection>>,
     db_path: Option<PathBuf>,
+    snapshot_dir_override: Option<PathBuf>,
 }
 
 impl Database {
@@ -28,6 +31,7 @@ impl Database {
         let db = Self {
             conn: Arc::new(Mutex::new(conn)),
             db_path: Some(path.to_path_buf()),
+            snapshot_dir_override: None,
         };
         db.configure_pragmas()?;
         db.run_migrations()?;
@@ -39,10 +43,35 @@ impl Database {
         let db = Self {
             conn: Arc::new(Mutex::new(conn)),
             db_path: None,
+            snapshot_dir_override: None,
         };
         db.configure_pragmas()?;
         db.run_migrations()?;
         Ok(db)
+    }
+
+    pub fn open_in_memory_with_snapshot_dir(snapshot_dir: PathBuf) -> AppResult<Self> {
+        let conn = Connection::open_in_memory()?;
+        let db = Self {
+            conn: Arc::new(Mutex::new(conn)),
+            db_path: None,
+            snapshot_dir_override: Some(snapshot_dir),
+        };
+        db.configure_pragmas()?;
+        db.run_migrations()?;
+        Ok(db)
+    }
+
+    pub fn snapshot_root_dir(&self) -> PathBuf {
+        if let Some(ref custom) = self.snapshot_dir_override {
+            return custom.clone();
+        }
+        if let Some(ref p) = self.db_path {
+            if let Some(parent) = p.parent() {
+                return parent.join("snapshots");
+            }
+        }
+        std::env::temp_dir().join("gitpulse-snapshots-ephemeral")
     }
 
     pub fn db_size_bytes(&self) -> u64 {
@@ -74,7 +103,11 @@ impl Database {
     }
 
     fn run_migrations(&self) -> AppResult<()> {
-        let migrations: &[(i64, &str)] = &[(1, MIGRATION_0001), (2, MIGRATION_0002)];
+        let migrations: &[(i64, &str)] = &[
+            (1, MIGRATION_0001),
+            (2, MIGRATION_0002),
+            (3, MIGRATION_0003),
+        ];
         let mut conn = self.conn.lock().map_err(|_| {
             crate::error::AppError::Internal("数据库连接锁已损坏".to_string())
         })?;
@@ -133,8 +166,8 @@ mod tests {
                 Ok(c)
             })
             .expect("count tables");
-        // 13 core tables + 4 v2 tables (tags, repository_tags, classification_rules, diagnostic_logs) + schema_migrations
-        assert_eq!(count, 18);
+        // 13 core tables + 4 v2 tables + 2 v3 tables (safety_snapshots, operation_history) + schema_migrations
+        assert_eq!(count, 20);
     }
 
     #[test]
@@ -143,6 +176,7 @@ mod tests {
         let db = Database {
             conn: Arc::new(Mutex::new(conn)),
             db_path: None,
+            snapshot_dir_override: None,
         };
         db.configure_pragmas().unwrap();
         db.with_conn(|c| {
@@ -176,5 +210,53 @@ mod tests {
             .unwrap();
         assert_eq!(group_id.as_deref(), Some("grp-work"));
         assert_eq!(locked, 1);
+    }
+
+    #[test]
+    fn migration_0002_to_0003_preserves_data_and_legacy_settings() {
+        let conn = Connection::open_in_memory().unwrap();
+        let db = Database {
+            conn: Arc::new(Mutex::new(conn)),
+            db_path: None,
+            snapshot_dir_override: None,
+        };
+        db.configure_pragmas().unwrap();
+        db.with_conn(|c| {
+            c.execute_batch(MIGRATION_0001)?;
+            c.execute_batch(MIGRATION_0002)?;
+            c.execute(
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (1, '2026-01-01T00:00:00Z'), (2, '2026-01-02T00:00:00Z')",
+                [],
+            )?;
+            c.execute(
+                "INSERT INTO repositories (
+                   id, name, root_path, git_dir, common_git_dir, repo_type, group_id, group_locked,
+                   last_scanned_at, created_at, updated_at
+                 ) VALUES ('r-v2', 'v2-repo', '/tmp/v2-repo', '/tmp/v2-repo/.git', '/tmp/v2-repo/.git', 'normal', 'grp-personal', 1, '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')",
+                [],
+            )?;
+            // Insert legacy v0.2.0 AppSettings JSON missing Phase 2 fields
+            c.execute(
+                "INSERT INTO app_settings (key, value_json, updated_at) VALUES ('app_settings_v1', ?1, '2026-01-02T00:00:00Z')",
+                [r#"{"theme":"dark","pollIntervalSecs":90,"onboardingCompleted":true}"#],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        db.run_migrations().unwrap();
+
+        let repo = db.get_repository_summary("r-v2").expect("v2 repo preserved");
+        assert_eq!(repo.name, "v2-repo");
+        assert_eq!(repo.group_id.as_deref(), Some("grp-personal"));
+
+        let settings = db.get_app_settings().expect("legacy settings preserved");
+        assert_eq!(settings.theme, "dark");
+        assert_eq!(settings.poll_interval_secs, 90);
+        assert!(settings.onboarding_completed);
+        assert!(!settings.allow_force_push);
+        assert_eq!(settings.snapshot_retention_days, 30);
+        assert_eq!(settings.snapshot_max_mb, 500);
+        assert!(!settings.protected_branches.is_empty());
     }
 }

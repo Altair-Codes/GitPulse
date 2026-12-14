@@ -4,12 +4,14 @@ import { listenEvent } from "@/api/client";
 import { applyCapabilitiesToDom } from "@/composables/useVibrancy";
 import { useAppStore } from "@/stores/app";
 import { useRepositoriesStore } from "@/stores/repositories";
+import { useSafetyStore } from "@/stores/safety";
 import { useTimelineStore } from "@/stores/timeline";
 import type { PlatformCapabilities, ScanProgressPayload, WatcherStatus } from "@/types/ipc";
 
 export async function subscribeTauriEvents(router: Router): Promise<() => void> {
   const appStore = useAppStore();
   const repoStore = useRepositoriesStore();
+  const safetyStore = useSafetyStore();
   const timelineStore = useTimelineStore();
 
   let refreshTimer: number | null = null;
@@ -56,6 +58,9 @@ export async function subscribeTauriEvents(router: Router): Promise<() => void> 
     }),
     listenEvent<{ route: string }>("gitpulse://navigate", ({ route }) => {
       router.push(route).catch(() => {});
+    }),
+    listenEvent<string>("gitpulse://safety-changed", () => {
+      safetyStore.loadOverview().catch(() => {});
     }),
   ]);
 

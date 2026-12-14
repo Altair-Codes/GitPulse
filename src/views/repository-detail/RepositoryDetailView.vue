@@ -5,23 +5,31 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Camera,
   Clock,
-  FileCode2,
+  Download,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
   Layers,
   Lock,
   Pin,
   Plus,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Star,
+  Trash2,
+  Upload,
 } from "lucide-vue-next";
 import { repositoriesApi } from "@/api/repositories";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
+import RepoWorkspaceActions from "@/components/repo/RepoWorkspaceActions.vue";
+import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
+import { useRepoWriteActions } from "@/composables/useRepoWriteActions";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useTimelineStore } from "@/stores/timeline";
 import type { RepoDetail } from "@/types/ipc";
@@ -36,10 +44,33 @@ const loading = ref(false);
 const errorMsg = ref<string | null>(null);
 const addingTag = ref(false);
 const newTagName = ref("");
+const newBranchName = ref("");
 const activeSection = ref<"branches" | "commits" | "workspace" | "worktrees" | "events">("branches");
 
 const repoId = computed(() => String(route.params.id || ""));
 const summary = computed(() => detail.value?.summary ?? null);
+
+const {
+  writeBusy,
+  dangerModal,
+  handleQuickSnapshot,
+  handlePull,
+  handlePush,
+  handleCreateBranch,
+  handleSwitchBranch,
+  handleMergeBranch,
+  handleRebaseBranch,
+  handleDeleteBranch,
+  handleRevertCommit,
+  handleCherryPick,
+  handleResetToCommit,
+} = useRepoWriteActions(() => summary.value, loadDetail);
+
+async function submitNewBranch() {
+  if (!newBranchName.value.trim()) return;
+  await handleCreateBranch(newBranchName.value, true);
+  newBranchName.value = "";
+}
 const localBranches = computed(() => detail.value?.branches.filter((b) => !b.isRemote) ?? []);
 const remoteBranches = computed(() => detail.value?.branches.filter((b) => b.isRemote) ?? []);
 const dirtyFiles = computed(() => summary.value?.status.workspaceItems ?? []);
@@ -114,6 +145,33 @@ onMounted(loadDetail);
 
         <div v-if="summary" class="flex flex-wrap items-center gap-2">
           <QuickOpenMenu :repo-path="summary.rootPath" />
+          <button
+            type="button"
+            class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            :disabled="writeBusy"
+            @click="handleQuickSnapshot"
+          >
+            <Camera class="h-3.5 w-3.5 text-[var(--accent-pulse)]" />
+            创建快照
+          </button>
+          <button
+            type="button"
+            class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            :disabled="writeBusy"
+            @click="handlePull(false)"
+          >
+            <Download class="h-3.5 w-3.5" />
+            Pull
+          </button>
+          <button
+            type="button"
+            class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            :disabled="writeBusy"
+            @click="handlePush(false)"
+          >
+            <Upload class="h-3.5 w-3.5" />
+            Push
+          </button>
           <button
             type="button"
             class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
@@ -276,11 +334,29 @@ onMounted(loadDetail);
           </div>
 
           <div class="p-4">
-            <div v-if="activeSection === 'branches'" class="grid grid-cols-1 gap-2 md:grid-cols-2">
+            <div v-if="activeSection === 'branches'" class="space-y-3">
+              <div class="flex items-center gap-2">
+                <input
+                  v-model="newBranchName"
+                  type="text"
+                  placeholder="新建本地分支并立即切换..."
+                  class="h-8 flex-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 font-mono text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-cobalt)] focus:outline-none"
+                  @keydown.enter="submitNewBranch"
+                />
+                <button
+                  type="button"
+                  class="gp-pressable inline-flex h-8 items-center gap-1 rounded-[var(--radius-item)] bg-[var(--accent-cobalt)] px-3 text-[12px] font-medium text-white disabled:opacity-45"
+                  :disabled="writeBusy || !newBranchName.trim()"
+                  @click="submitNewBranch"
+                >
+                  <Plus class="h-3.5 w-3.5" /> 新建分支
+                </button>
+              </div>
+              <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
               <div
                 v-for="b in detail.branches"
                 :key="b.id"
-                class="rounded-[var(--radius-item)] border p-3"
+                class="space-y-2 rounded-[var(--radius-item)] border p-3"
                 :class="b.isCurrent ? 'border-[var(--accent-cobalt)]/45 bg-[var(--accent-cobalt-bg)]/25' : 'border-[var(--border-subtle)]'"
               >
                 <div class="flex items-center justify-between gap-2">
@@ -299,21 +375,58 @@ onMounted(loadDetail);
                     <span class="text-[var(--text-muted)]">{{ formatRelativeTime(b.lastCommitAt) }}</span>
                   </div>
                 </div>
-                <div class="mt-1 truncate text-[11.5px] text-[var(--text-secondary)]">
+                <div class="truncate text-[11.5px] text-[var(--text-secondary)]">
                   {{ b.lastCommitSubject || "暂无提交说明" }}
                 </div>
+                <div v-if="!b.isRemote && !b.isCurrent" class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    class="gp-pressable rounded border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                    :disabled="writeBusy"
+                    @click="handleSwitchBranch(b.name)"
+                  >
+                    切换
+                  </button>
+                  <button
+                    type="button"
+                    class="gp-pressable inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+                    :disabled="writeBusy"
+                    @click="handleMergeBranch(b.name)"
+                  >
+                    <GitMerge class="h-3 w-3" /> 合并
+                  </button>
+                  <button
+                    type="button"
+                    class="gp-pressable rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+                    :disabled="writeBusy"
+                    @click="handleRebaseBranch(b.name)"
+                  >
+                    变基到此
+                  </button>
+                  <button
+                    type="button"
+                    class="gp-pressable inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
+                    :disabled="writeBusy"
+                    @click="handleDeleteBranch(b.name, false)"
+                  >
+                    <Trash2 class="h-3 w-3" /> 删除
+                  </button>
+                </div>
+              </div>
               </div>
             </div>
 
             <div v-else-if="activeSection === 'commits'" class="space-y-1.5">
-              <button
+              <div
                 v-for="c in detail.recentCommits"
                 :key="c.id"
-                type="button"
-                class="gp-pressable flex w-full items-center justify-between gap-3 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2 text-left hover:bg-[var(--surface-hover)]"
-                @click="timelineStore.selectCommit(c); router.push('/activity')"
+                class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2 hover:bg-[var(--surface-hover)]/40"
               >
-                <div class="min-w-0 flex-1">
+                <button
+                  type="button"
+                  class="min-w-0 flex-1 text-left"
+                  @click="timelineStore.selectCommit(c); router.push('/activity')"
+                >
                   <div class="flex items-center gap-2">
                     <GitCommitHorizontal class="h-3.5 w-3.5 shrink-0 text-[var(--accent-cobalt)]" />
                     <span class="truncate text-[12.5px] font-medium text-[var(--text-primary)]">{{ c.subject }}</span>
@@ -324,28 +437,52 @@ onMounted(loadDetail);
                     <span class="font-sans">{{ c.authorName }}</span>
                     <span>·</span>
                     <span>{{ c.filesChanged }} 个文件 (+{{ c.effectiveInsertions }} / -{{ c.effectiveDeletions }})</span>
+                    <span>·</span>
+                    <span>{{ formatRelativeTime(c.committedAt) }}</span>
                   </div>
+                </button>
+                <div class="flex shrink-0 items-center gap-1 text-[11px]">
+                  <button
+                    type="button"
+                    class="rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    :disabled="writeBusy"
+                    @click="handleRevertCommit(c.commitHash, c.subject)"
+                  >
+                    Revert
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    :disabled="writeBusy"
+                    @click="handleCherryPick(c.commitHash, c.subject)"
+                  >
+                    Cherry-pick
+                  </button>
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]/40"
+                    :disabled="writeBusy"
+                    @click="handleResetToCommit('mixed', c.commitHash, c.shortHash)"
+                  >
+                    <RotateCcw class="h-3 w-3" /> Reset Mixed
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
+                    :disabled="writeBusy"
+                    @click="handleResetToCommit('hard', c.commitHash, c.shortHash)"
+                  >
+                    Reset Hard
+                  </button>
                 </div>
-                <span class="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">{{ formatRelativeTime(c.committedAt) }}</span>
-              </button>
-            </div>
-
-            <div v-else-if="activeSection === 'workspace'" class="space-y-1.5">
-              <div v-if="dirtyFiles.length === 0" class="py-8 text-center text-[12px] text-[var(--text-muted)]">工作区干净</div>
-              <div
-                v-for="f in dirtyFiles"
-                :key="`${f.state}-${f.path}`"
-                class="flex items-center justify-between rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-1.5"
-              >
-                <div class="flex min-w-0 items-center gap-2 font-mono text-[12px]">
-                  <FileCode2 class="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-                  <span class="truncate text-[var(--text-primary)] selectable">{{ f.path }}</span>
-                </div>
-                <span class="rounded bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
-                  {{ f.state === 'staged' ? '已暂存' : f.state === 'unstaged' ? '未暂存' : f.state === 'conflicted' ? '冲突' : '未跟踪' }}
-                </span>
               </div>
             </div>
+
+            <RepoWorkspaceActions
+              v-else-if="activeSection === 'workspace'"
+              :repo="summary"
+              @updated="loadDetail"
+            />
 
             <div v-else-if="activeSection === 'worktrees'" class="space-y-2">
               <div
@@ -382,5 +519,17 @@ onMounted(loadDetail);
         </section>
       </template>
     </div>
+
+    <DangerousActionModal
+      :open="dangerModal.open"
+      :title="dangerModal.title"
+      :description="dangerModal.description"
+      :confirm-label="dangerModal.confirmLabel"
+      :auto-snapshot-notice="dangerModal.autoSnapshotNotice"
+      :required-branch-name="dangerModal.requiredBranchName"
+      :danger-level="dangerModal.dangerLevel"
+      @cancel="dangerModal.open = false"
+      @confirm="(t) => dangerModal.onConfirm(t)"
+    />
   </div>
 </template>

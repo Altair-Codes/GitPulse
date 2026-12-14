@@ -1,6 +1,6 @@
 [package]
 name = "gitpulse"
-version = "0.2.0"
+version = "0.3.0"
 description = "GitPulse (仓脉) - 跨平台本地 Git 仓库监控中枢"
 authors = ["GitPulse Contributors"]
 edition = "2021"

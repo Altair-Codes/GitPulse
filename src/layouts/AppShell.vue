@@ -8,6 +8,7 @@ import {
   Folder,
   FolderGit2,
   GitBranch,
+  History,
   Layers,
   LayoutDashboard,
   PanelLeftClose,
@@ -17,6 +18,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  ShieldCheck,
 } from "lucide-vue-next";
 import ThemeToggle from "@/components/common/ThemeToggle.vue";
 import CommandPalette from "@/components/common/CommandPalette.vue";
@@ -28,11 +30,13 @@ import { useCommandPalette } from "@/composables/useCommandPalette";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useAppStore } from "@/stores/app";
 import { useRepositoriesStore } from "@/stores/repositories";
+import { useSafetyStore } from "@/stores/safety";
 
 const route = useRoute();
 const router = useRouter();
 const appStore = useAppStore();
 const repoStore = useRepositoriesStore();
+const safetyStore = useSafetyStore();
 const { openCommandPalette } = useCommandPalette();
 
 const isMac = computed(() => appStore.capabilities.os === "macos");
@@ -79,8 +83,18 @@ const navItems = computed(() => [
   { path: "/statistics", label: "开发统计", icon: BarChart3, badge: null },
 ]);
 
+const devToolItems = computed(() => [
+  {
+    path: "/safety",
+    label: "安全快照",
+    icon: ShieldCheck,
+    badge: safetyStore.overview.totalSnapshots || null,
+  },
+  { path: "/history", label: "操作历史", icon: History, badge: null },
+]);
+
 const pageTitle = computed(() => {
-  const found = navItems.value.find((n) => n.path === route.path);
+  const found = [...navItems.value, ...devToolItems.value].find((n) => n.path === route.path);
   if (found) return found.label;
   if (route.path.startsWith("/repositories/")) return "仓库详情";
   if (route.path === "/settings") return "偏好设置";
@@ -183,6 +197,51 @@ onUnmounted(() => {
           <div class="space-y-0.5">
             <button
               v-for="item in navItems"
+              :key="item.path"
+              type="button"
+              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+              :class="[
+                route.path === item.path
+                  ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]',
+                appStore.sidebarCollapsed ? 'justify-center px-0' : '',
+              ]"
+              :title="appStore.sidebarCollapsed ? item.label : undefined"
+              @click="router.push(item.path)"
+            >
+              <div class="flex items-center gap-2.5">
+                <component
+                  :is="item.icon"
+                  class="h-4 w-4 shrink-0"
+                  :class="
+                    route.path === item.path
+                      ? 'text-[var(--accent-pulse)]'
+                      : 'text-[var(--text-muted)]'
+                  "
+                />
+                <span v-if="!appStore.sidebarCollapsed">{{ item.label }}</span>
+              </div>
+              <span
+                v-if="!appStore.sidebarCollapsed && item.badge"
+                class="rounded-[var(--radius-pill)] bg-[var(--surface-subtle)] px-1.5 py-0 font-mono tabular-nums text-[10px] text-[var(--text-secondary)]"
+              >
+                {{ item.badge }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Dev Tools Section (Phase 2) -->
+        <div>
+          <div
+            v-if="!appStore.sidebarCollapsed"
+            class="mb-1 px-2 text-[11px] font-medium text-[var(--text-muted)]"
+          >
+            开发工具
+          </div>
+          <div class="space-y-0.5">
+            <button
+              v-for="item in devToolItems"
               :key="item.path"
               type="button"
               class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
