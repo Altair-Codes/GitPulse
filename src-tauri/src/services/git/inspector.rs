@@ -128,7 +128,7 @@ pub async fn inspect_repository(
         &root_path,
         &[
             "for-each-ref",
-            "--format=%(refname)%x1f%(refname:short)%x1f%(HEAD)%x1f%(upstream:short)%x1f%(upstream:track,nobracket)%x1f%(objectname:short)%x1f%(committerdate:iso-strict)%x1f%(subject)",
+            "--format=%(refname)%1f%(refname:short)%1f%(HEAD)%1f%(upstream:short)%1f%(upstream:track,nobracket)%1f%(objectname:short)%1f%(committerdate:iso-strict)%1f%(subject)",
             "refs/heads",
             "refs/remotes",
         ],

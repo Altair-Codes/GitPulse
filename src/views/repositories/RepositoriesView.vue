@@ -29,7 +29,7 @@ const rowVirtualizer = useVirtualizer(
   computed(() => ({
     count: list.value.length,
     getScrollElement: () => scrollContainerRef.value,
-    estimateSize: () => 58,
+    estimateSize: () => 60,
     overscan: 10,
   }))
 );
@@ -53,9 +53,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex h-full flex-col p-5">
+  <div class="flex h-full flex-col">
     <!-- Filter Toolbar -->
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] px-4 py-2.5">
       <div class="flex flex-wrap items-center gap-1.5">
         <button
           v-for="tab in [
@@ -82,7 +82,7 @@ onMounted(() => {
 
         <select
           :value="repoStore.activeQuery.groupId || ''"
-          class="h-7 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 text-[12px] text-[var(--text-secondary)] focus:outline-none"
+          class="gp-select"
           @change="
             (e) =>
               repoStore.loadRepositories({
@@ -98,7 +98,7 @@ onMounted(() => {
 
         <select
           :value="repoStore.activeQuery.repoType || 'all'"
-          class="h-7 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 text-[12px] text-[var(--text-secondary)] focus:outline-none"
+          class="gp-select"
           @change="
             (e) =>
               repoStore.loadRepositories({
@@ -129,7 +129,7 @@ onMounted(() => {
 
         <select
           :value="repoStore.activeQuery.sortBy || 'last_commit_at'"
-          class="h-7 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 text-[12px] text-[var(--text-secondary)] focus:outline-none"
+          class="gp-select"
           @change="
             (e) =>
               repoStore.loadRepositories({
@@ -156,7 +156,7 @@ onMounted(() => {
 
     <div
       v-if="addingGroup"
-      class="mb-3 flex items-center gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2"
+      class="mx-4 mt-2.5 flex items-center gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2"
     >
       <input
         v-model="newGroupName"
@@ -177,7 +177,7 @@ onMounted(() => {
     <!-- Virtualized Repository List (500+ ready) -->
     <div
       ref="scrollContainerRef"
-      class="gp-scroll min-h-0 flex-1 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2"
+      class="gp-scroll min-h-0 flex-1 px-2 py-1.5"
     >
       <EmptyState
         v-if="!repoStore.loadingList && list.length === 0"

@@ -58,7 +58,7 @@ const typeTag = computed(() => {
   <div
     role="button"
     tabindex="0"
-    class="gp-pressable group flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-item)] border px-3 py-2.5 transition-colors"
+    class="gp-pressable group relative flex h-[60px] cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-item)] border px-3 transition-colors"
     :class="
       selected
         ? 'border-[var(--accent-cobalt)]/50 bg-[var(--surface-active)]'
@@ -74,6 +74,11 @@ const typeTag = computed(() => {
           v-if="repo.isPinned"
           class="h-3 w-3 shrink-0 text-[var(--accent-pulse)]"
           aria-label="已置顶"
+        />
+        <Star
+          v-if="repo.isFavorite"
+          class="h-3 w-3 shrink-0 fill-[var(--accent-amber)] text-[var(--accent-amber)]"
+          aria-label="已收藏"
         />
         <span class="truncate text-[13px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
           {{ repo.name }}
@@ -121,13 +126,12 @@ const typeTag = computed(() => {
       </span>
 
       <div
-        class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
-        :class="{ 'opacity-100': repo.isFavorite || selected }"
+        class="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)]/95 px-1 py-0.5 opacity-0 shadow-[var(--shadow-popover)] backdrop-blur-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
         @click.stop
       >
         <button
           type="button"
-          class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--accent-amber)]"
+          class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--accent-amber)]"
           :title="repo.isFavorite ? '取消收藏' : '收藏仓库'"
           :aria-label="repo.isFavorite ? '取消收藏' : '收藏仓库'"
           @click="emit('toggleFavorite', repo)"
@@ -139,7 +143,7 @@ const typeTag = computed(() => {
         </button>
         <button
           type="button"
-          class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--accent-pulse)]"
+          class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--accent-pulse)]"
           :title="repo.isPinned ? '取消置顶' : '置顶仓库'"
           :aria-label="repo.isPinned ? '取消置顶' : '置顶仓库'"
           @click="emit('togglePinned', repo)"

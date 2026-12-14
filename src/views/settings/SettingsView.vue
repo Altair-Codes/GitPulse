@@ -37,7 +37,8 @@ async function handleAddExclusion() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[880px] space-y-5 p-5">
+  <div class="gp-scroll h-full w-full">
+    <div class="mx-auto max-w-[880px] space-y-5 p-5">
     <!-- Appearance & macOS Vibrancy -->
     <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
       <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">外观与桌面材质</h2>
@@ -82,7 +83,7 @@ async function handleAddExclusion() {
           <select
             :value="appStore.settings.vibrancyMode"
             :disabled="!appStore.capabilities.supportsVibrancy"
-            class="h-8 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2.5 text-[12px] text-[var(--text-primary)] disabled:opacity-50"
+            class="gp-select h-8 disabled:opacity-50"
             @change="
               (e) =>
                 appStore.setVibrancyMode((e.target as HTMLSelectElement).value as VibrancyMode)
@@ -306,5 +307,6 @@ async function handleAddExclusion() {
         </div>
       </div>
     </section>
+    </div>
   </div>
 </template>

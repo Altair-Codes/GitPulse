@@ -13,7 +13,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1120px] space-y-5 p-5">
+  <div class="gp-scroll h-full w-full">
+    <div class="mx-auto max-w-[1120px] space-y-5 p-5">
     <EmptyState
       v-if="
         repoStore.pending.dirty.length === 0 &&
@@ -108,5 +109,6 @@ onMounted(() => {
         />
       </div>
     </section>
+    </div>
   </div>
 </template>

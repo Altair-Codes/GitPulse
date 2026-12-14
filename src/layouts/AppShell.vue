@@ -110,12 +110,12 @@ onUnmounted(() => {
   <div class="flex h-screen w-screen overflow-hidden">
     <!-- Left Sidebar (Vibrancy-aware on macOS) -->
     <aside
-      class="flex h-full shrink-0 flex-col transition-[width] duration-200 ease-out"
+      class="flex h-full shrink-0 flex-col border-r border-[var(--border-subtle)] transition-[width] duration-200 ease-out"
       :class="[
         appStore.sidebarCollapsed ? 'w-[64px]' : 'w-[224px]',
         vibrancyActive
           ? 'bg-[var(--surface-sidebar-vibrancy)]'
-          : 'border-r border-[var(--border-subtle)] bg-[var(--surface-sidebar)]',
+          : 'bg-[var(--surface-sidebar)]',
       ]"
     >
       <!-- macOS Traffic Lights Safe Drag Area -->
@@ -255,18 +255,8 @@ onUnmounted(() => {
     </aside>
 
     <!-- Main Workspace Shell -->
-    <div
-      class="flex min-w-0 flex-1 flex-col"
-      :class="vibrancyActive ? 'p-1.5 pl-0' : ''"
-    >
-      <div
-        class="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-canvas)]"
-        :class="
-          vibrancyActive
-            ? 'rounded-[var(--radius-shell)] border border-[var(--border-subtle)]'
-            : ''
-        "
-      >
+    <div class="flex min-w-0 flex-1 flex-col">
+      <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-canvas)]">
         <!-- Top Header Bar -->
         <header
           data-tauri-drag-region
@@ -326,7 +316,7 @@ onUnmounted(() => {
 
         <!-- Main Route + Optional Right Drawer -->
         <div class="flex min-h-0 flex-1 overflow-hidden">
-          <main class="gp-scroll min-w-0 flex-1">
+          <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <router-view v-slot="{ Component }">
               <Transition name="gp-view" mode="out-in">
                 <component :is="Component" />

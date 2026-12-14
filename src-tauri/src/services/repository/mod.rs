@@ -548,6 +548,9 @@ mod tests {
         assert_eq!(repo.status.current_branch.as_deref(), Some("main"));
         assert_eq!(repo.status.unstaged_count, 1);
 
+        let detail = coord.get_repository_detail(&repo.id).unwrap();
+        assert!(!detail.branches.is_empty());
+
         let timeline = db
             .list_commits(&TimelineQuery {
                 search: None,

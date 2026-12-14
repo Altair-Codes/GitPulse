@@ -60,7 +60,8 @@ function goWithFilter(statusFilter: string) {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1120px] space-y-5 p-5">
+  <div class="gp-scroll h-full w-full">
+    <div class="mx-auto max-w-[1120px] space-y-5 p-5">
     <!-- KPI Strip -->
     <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <button
@@ -143,7 +144,7 @@ function goWithFilter(statusFilter: string) {
 
           <select
             v-model="sortBy"
-            class="h-7 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/60 px-2 text-[12px] text-[var(--text-secondary)] focus:outline-none"
+            class="gp-select"
           >
             <option value="last_commit_at">按最后提交时间</option>
             <option value="last_activity_at">按最后活动时间</option>
@@ -174,5 +175,6 @@ function goWithFilter(statusFilter: string) {
         </div>
       </div>
     </section>
+    </div>
   </div>
 </template>

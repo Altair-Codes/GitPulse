@@ -50,7 +50,8 @@ async function handleOpen(toolId: string, customCmd?: string) {
     <DropdownMenuTrigger as-child>
       <button
         type="button"
-        class="gp-pressable inline-flex items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+        class="gp-pressable inline-flex items-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+        :class="compact ? 'h-7 w-7 justify-center p-0' : 'h-7 gap-1.5 px-2.5'"
         title="在外部工具中打开"
         @click.stop
       >

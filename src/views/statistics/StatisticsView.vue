@@ -92,7 +92,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1120px] space-y-5 p-5">
+  <div class="gp-scroll h-full w-full">
+    <div class="mx-auto max-w-[1120px] space-y-5 p-5">
     <div class="flex items-center justify-between">
       <div>
         <h2 class="text-[14px] font-semibold text-[var(--text-primary)]">开发活动统计</h2>
@@ -191,5 +192,6 @@ onUnmounted(() => {
         </button>
       </div>
     </section>
+    </div>
   </div>
 </template>

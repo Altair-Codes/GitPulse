@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -11,16 +12,16 @@
   /* Light Theme Palette (OKLCH) */
   --surface-base: oklch(0.968 0.004 255);
   --surface-sidebar: oklch(0.958 0.005 255);
-  --surface-sidebar-vibrancy: oklch(0.975 0.004 255 / 0.34);
+  --surface-sidebar-vibrancy: oklch(0.975 0.004 255 / 0.48);
   --surface-canvas: oklch(0.992 0.002 255);
   --surface-card: oklch(1 0 0);
-  --surface-subtle: oklch(0.96 0.005 255);
+  --surface-subtle: oklch(0.958 0.005 255);
   --surface-hover: oklch(0.942 0.007 255);
   --surface-active: oklch(0.922 0.012 255);
   --surface-elevated: oklch(1 0 0);
 
-  --border-subtle: oklch(0.905 0.007 255);
-  --border-strong: oklch(0.835 0.011 255);
+  --border-subtle: oklch(0 0 0 / 0.08);
+  --border-strong: oklch(0 0 0 / 0.15);
 
   --text-primary: oklch(0.185 0.015 258);
   --text-secondary: oklch(0.45 0.014 258);
@@ -41,22 +42,23 @@
 }
 
 html[data-theme="dark"] {
-  --surface-base: oklch(0.142 0.011 260);
-  --surface-sidebar: oklch(0.156 0.011 260);
-  --surface-sidebar-vibrancy: oklch(0.15 0.011 260 / 0.40);
-  --surface-canvas: oklch(0.172 0.011 260);
-  --surface-card: oklch(0.204 0.012 260);
-  --surface-subtle: oklch(0.218 0.012 260);
-  --surface-hover: oklch(0.246 0.013 260);
-  --surface-active: oklch(0.278 0.016 260);
-  --surface-elevated: oklch(0.215 0.013 260);
+  color-scheme: dark;
+  --surface-base: oklch(0.135 0.008 260);
+  --surface-sidebar: oklch(0.148 0.008 260);
+  --surface-sidebar-vibrancy: oklch(0.148 0.008 260 / 0.56);
+  --surface-canvas: oklch(0.168 0.009 260);
+  --surface-card: oklch(0.198 0.01 260);
+  --surface-subtle: oklch(0.222 0.01 260);
+  --surface-hover: oklch(0.245 0.011 260);
+  --surface-active: oklch(0.275 0.014 260);
+  --surface-elevated: oklch(0.215 0.012 260);
 
-  --border-subtle: oklch(0.275 0.012 260);
-  --border-strong: oklch(0.35 0.014 260);
+  --border-subtle: oklch(1 0 0 / 0.09);
+  --border-strong: oklch(1 0 0 / 0.16);
 
-  --text-primary: oklch(0.945 0.006 255);
-  --text-secondary: oklch(0.70 0.012 258);
-  --text-muted: oklch(0.54 0.012 258);
+  --text-primary: oklch(0.95 0.004 255);
+  --text-secondary: oklch(0.73 0.01 258);
+  --text-muted: oklch(0.56 0.01 258);
 
   --accent-pulse: oklch(0.73 0.145 166);
   --accent-pulse-bg: oklch(0.73 0.145 166 / 0.14);
@@ -67,6 +69,6 @@ html[data-theme="dark"] {
   --accent-crimson: oklch(0.69 0.19 25);
   --accent-crimson-bg: oklch(0.69 0.19 25 / 0.15);
 
-  --shadow-popover: 0 14px 36px oklch(0 0 0 / 0.42), 0 0 0 1px oklch(1 0 0 / 0.06);
+  --shadow-popover: 0 14px 36px oklch(0 0 0 / 0.42), 0 0 0 1px oklch(1 0 0 / 0.08);
   --shadow-drawer: -14px 0 40px oklch(0 0 0 / 0.36);
 }

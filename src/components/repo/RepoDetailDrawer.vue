@@ -50,7 +50,7 @@ async function handleGroupChange(e: Event) {
     <aside
       v-if="repoStore.selectedRepoId"
       class="flex h-full shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-drawer)]"
-      :class="repoStore.detailExpanded ? 'w-[680px] max-w-[70vw]' : 'w-[440px] max-w-[48vw]'"
+      :class="repoStore.detailExpanded ? 'w-[680px] max-w-[70vw]' : 'w-[400px] max-w-[44vw]'"
     >
       <!-- Top Header -->
       <div class="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3.5">
@@ -108,7 +108,7 @@ async function handleGroupChange(e: Event) {
         <div class="flex items-center gap-2">
           <select
             :value="summary.groupId || ''"
-            class="rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-primary)] focus:outline-none"
+            class="gp-select h-6 text-[11px]"
             @change="handleGroupChange"
           >
             <option value="">未分组</option>
@@ -250,11 +250,11 @@ async function handleGroupChange(e: Event) {
                 :key="ev.id"
                 class="flex items-center justify-between gap-2 rounded-[var(--radius-item)] px-2.5 py-1.5 text-[12px] hover:bg-[var(--surface-hover)]"
               >
-                <div class="min-w-0 flex-1">
-                  <span class="mr-1.5 rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span class="shrink-0 rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
                     {{ ev.eventType }}
                   </span>
-                  <span class="truncate text-[var(--text-primary)]">{{ ev.summary }}</span>
+                  <span class="min-w-0 flex-1 truncate text-[var(--text-primary)]">{{ ev.summary }}</span>
                 </div>
                 <span class="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
                   {{ formatRelativeTime(ev.occurredAt) }}

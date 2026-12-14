@@ -15,7 +15,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1160px] space-y-4 p-5">
+  <div class="gp-scroll h-full w-full">
+    <div class="mx-auto max-w-[1160px] space-y-4 p-5">
     <div class="flex items-center justify-between">
       <div>
         <h2 class="text-[14px] font-semibold text-[var(--text-primary)]">
@@ -106,6 +107,7 @@ onMounted(() => {
           </div>
         </div>
       </section>
+    </div>
     </div>
   </div>
 </template>

@@ -85,7 +85,7 @@ onMounted(() => {
         <div class="flex flex-wrap items-center gap-2">
           <select
             :value="timelineStore.query.repositoryId || ''"
-            class="h-7 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 text-[12px] text-[var(--text-secondary)] focus:outline-none"
+            class="gp-select max-w-[160px]"
             @change="
               (e) => {
                 timelineStore.query.repositoryId = (e.target as HTMLSelectElement).value || null;
@@ -103,7 +103,7 @@ onMounted(() => {
 
           <select
             :value="timelineStore.query.rangeDays ?? 30"
-            class="h-7 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 text-[12px] text-[var(--text-secondary)] focus:outline-none"
+            class="gp-select"
             @change="
               (e) => {
                 timelineStore.query.rangeDays = Number((e.target as HTMLSelectElement).value);
