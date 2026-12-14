@@ -8,7 +8,7 @@ pub fn spawn_background_scheduler(
     watcher: WatcherEngine,
     app: AppHandle,
 ) {
-    tokio::spawn(async move {
+    tauri::async_runtime::spawn(async move {
         // Initial gentle delay after window startup so cold start stays < 3s
         tokio::time::sleep(Duration::from_secs(4)).await;
         let _ = watcher.rebuild_watches(Some(&app)).await;

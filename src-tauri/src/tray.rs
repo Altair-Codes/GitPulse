@@ -38,7 +38,6 @@ pub fn build_tray(
         builder = builder.icon(icon);
     }
 
-    let db_clone = db.clone();
     builder
         .on_menu_event(move |app_handle, event| {
             let id = event.id().as_ref();
@@ -90,7 +89,6 @@ pub fn build_tray(
         })
         .build(app)?;
 
-    refresh_tray_menu(app, &db_clone);
     Ok(())
 }
 
@@ -103,16 +101,20 @@ pub fn show_main_window(app: &AppHandle) {
 }
 
 pub fn refresh_tray_menu(app: &AppHandle, db: &Database) {
-    let watcher_paused = app
-        .try_state::<WatcherEngine>()
-        .map(|w| w.is_paused_sync())
-        .unwrap_or(false);
+    let app_handle = app.clone();
+    let db_clone = db.clone();
+    let _ = app.run_on_main_thread(move || {
+        let watcher_paused = app_handle
+            .try_state::<WatcherEngine>()
+            .map(|w| w.is_paused_sync())
+            .unwrap_or(false);
 
-    if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        if let Ok(menu) = create_tray_menu(app, db, watcher_paused) {
-            let _ = tray.set_menu(Some(menu));
+        if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
+            if let Ok(menu) = create_tray_menu(&app_handle, &db_clone, watcher_paused) {
+                let _ = tray.set_menu(Some(menu));
+            }
         }
-    }
+    });
 }
 
 fn create_tray_menu(app: &AppHandle, db: &Database, paused: bool) -> tauri::Result<Menu<tauri::Wry>> {
