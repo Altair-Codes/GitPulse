@@ -65,10 +65,26 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -z "${APPLE_CERTIFICATE:-}" ]; then
+          if [ -n "${APPLE_CERTIFICATE:-}" ]; then
+            npm run tauri -- build --target ${{ matrix.target }} --bundles dmg
+          else
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+            npm run tauri -- build --target ${{ matrix.target }} --bundles app
+
+            APP_DIR="src-tauri/target/${{ matrix.target }}/release/bundle/macos/GitPulse.app"
+            DMG_DIR="src-tauri/target/${{ matrix.target }}/release/bundle/dmg"
+            STAGE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle/dmg_stage"
+
+            codesign --force --deep --sign - "$APP_DIR"
+            codesign --verify --deep --strict --verbose=2 "$APP_DIR"
+
+            rm -rf "$STAGE_DIR" "$DMG_DIR"
+            mkdir -p "$STAGE_DIR" "$DMG_DIR"
+            cp -R "$APP_DIR" "$STAGE_DIR/"
+            ln -s /Applications "$STAGE_DIR/Applications"
+            hdiutil create -volname "GitPulse" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_DIR/GitPulse.dmg"
+            rm -rf "$STAGE_DIR"
           fi
-          npm run tauri -- build --target ${{ matrix.target }} --bundles dmg
 
       - name: Stage macOS artifact
         shell: bash
