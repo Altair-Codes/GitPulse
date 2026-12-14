@@ -49,31 +49,51 @@ pub async fn inspect_repository(
     candidate_path: &Path,
     hint_type: Option<RepoType>,
 ) -> AppResult<RepoSnapshot> {
+    inspect_repository_with_options(candidate_path, hint_type, 5).await
+}
+
+pub async fn inspect_repository_with_options(
+    candidate_path: &Path,
+    hint_type: Option<RepoType>,
+    max_merge_diffs: usize,
+) -> AppResult<RepoSnapshot> {
     let abs_candidate = canonicalize_path(candidate_path);
 
-    let is_bare_out = run_git_checked(
+    // Combine 3 rev-parse queries into 1 subprocess call
+    let (is_bare, git_dir, common_git_dir) = match run_git_checked(
         &abs_candidate,
-        &["rev-parse", "--is-bare-repository"],
+        &[
+            "rev-parse",
+            "--is-bare-repository",
+            "--absolute-git-dir",
+            "--git-common-dir",
+        ],
         8,
     )
-    .await?;
-    let is_bare = is_bare_out.stdout_lossy().trim() == "true";
-
-    let git_dir_out = run_git_checked(
-        &abs_candidate,
-        &["rev-parse", "--absolute-git-dir"],
-        8,
-    )
-    .await?;
-    let git_dir = resolve_git_path(&abs_candidate, &git_dir_out.stdout_lossy());
-
-    let common_dir_out = run_git_checked(
-        &abs_candidate,
-        &["rev-parse", "--git-common-dir"],
-        8,
-    )
-    .await?;
-    let common_git_dir = resolve_git_path(&abs_candidate, &common_dir_out.stdout_lossy());
+    .await
+    {
+        Ok(out) => {
+            let text = out.stdout_lossy();
+            let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+            if lines.len() >= 3 {
+                (
+                    lines[0] == "true",
+                    resolve_git_path(&abs_candidate, lines[1]),
+                    resolve_git_path(&abs_candidate, lines[2]),
+                )
+            } else {
+                let is_bare_out = run_git_checked(&abs_candidate, &["rev-parse", "--is-bare-repository"], 8).await?;
+                let git_dir_out = run_git_checked(&abs_candidate, &["rev-parse", "--absolute-git-dir"], 8).await?;
+                let common_dir_out = run_git_checked(&abs_candidate, &["rev-parse", "--git-common-dir"], 8).await?;
+                (
+                    is_bare_out.stdout_lossy().trim() == "true",
+                    resolve_git_path(&abs_candidate, &git_dir_out.stdout_lossy()),
+                    resolve_git_path(&abs_candidate, &common_dir_out.stdout_lossy()),
+                )
+            }
+        }
+        Err(e) => return Err(e),
+    };
 
     let root_path = if is_bare {
         abs_candidate.clone()
@@ -167,8 +187,8 @@ pub async fn inspect_repository(
         Vec::new()
     };
 
-    // Enrich first 10 merge commits with first-parent numstat so Merge commits aren't falsely 0/+0/-0
-    let mut merge_diff_budget = 10usize;
+    // Enrich up to `max_merge_diffs` merge commits with first-parent numstat
+    let mut merge_diff_budget = max_merge_diffs;
     for commit in &mut commits {
         if commit.is_merge && commit.files.is_empty() && merge_diff_budget > 0 {
             merge_diff_budget -= 1;

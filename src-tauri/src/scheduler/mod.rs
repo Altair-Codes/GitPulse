@@ -9,8 +9,8 @@ pub fn spawn_background_scheduler(
     app: AppHandle,
 ) {
     tauri::async_runtime::spawn(async move {
-        // Initial gentle delay after window startup so cold start stays < 3s
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        // Gentle delay after startup so cold start stays responsive
+        tokio::time::sleep(Duration::from_secs(8)).await;
         let _ = watcher.rebuild_watches(Some(&app)).await;
 
         loop {
@@ -27,9 +27,9 @@ pub fn spawn_background_scheduler(
                 continue;
             }
 
-            let _ = coordinator.poll_all_repositories_limited(Some(&app)).await;
-            let _ = watcher.rebuild_watches(Some(&app)).await;
-            watcher.mark_synced(Some(&app)).await;
+            if coordinator.poll_if_due(Some(&app), interval_secs).await {
+                watcher.mark_synced(Some(&app)).await;
+            }
         }
     });
 }

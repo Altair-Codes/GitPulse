@@ -88,7 +88,7 @@ const pageTitle = computed(() => {
 });
 
 const sidebarWidthClass = computed(() => {
-  if (appStore.sidebarMode === "icon") return "w-[52px]";
+  if (appStore.sidebarMode === "icon") return isMac.value ? "w-[76px]" : "w-[56px]";
   if (appStore.sidebarMode === "compact") return "w-[164px]";
   return "w-[216px]";
 });
@@ -146,7 +146,8 @@ onUnmounted(() => {
       <!-- Brand Header -->
       <div
         data-tauri-drag-region
-        class="flex items-center justify-between px-3 pb-3 pt-1"
+        class="flex items-center px-3 pb-3 pt-1"
+        :class="appStore.sidebarCollapsed ? 'justify-center px-0' : 'justify-between'"
       >
         <div class="flex min-w-0 items-center gap-2">
           <div class="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--accent-pulse-bg)] text-[var(--accent-pulse)]">
@@ -160,14 +161,13 @@ onUnmounted(() => {
         </div>
 
         <button
-          v-if="appStore.sidebarCollapsed || !isMac"
+          v-if="!appStore.sidebarCollapsed && !isMac"
           type="button"
           class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
           title="切换侧栏宽度（完整 / 紧凑 / 纯图标）"
           @click="appStore.cycleSidebarMode()"
         >
-          <PanelLeftOpen v-if="appStore.sidebarCollapsed" class="h-3.5 w-3.5" />
-          <PanelLeftClose v-else class="h-3.5 w-3.5" />
+          <PanelLeftClose class="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -271,6 +271,15 @@ onUnmounted(() => {
           class="flex h-11 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4"
         >
           <div class="flex items-center gap-2.5">
+            <button
+              v-if="appStore.sidebarCollapsed"
+              type="button"
+              class="gp-pressable rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-1 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              title="展开侧边栏"
+              @click="appStore.cycleSidebarMode()"
+            >
+              <PanelLeftOpen class="h-3.5 w-3.5" />
+            </button>
             <h1 class="text-[14px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
               {{ pageTitle }}
             </h1>

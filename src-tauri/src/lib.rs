@@ -80,11 +80,12 @@ pub fn run() {
             // Build system tray
             tray::build_tray(app.handle(), &db, coordinator.clone(), watcher.clone())?;
 
-            // Close to tray + focus refresh (recheck Reduce Transparency & trigger light poll)
+            // Close to tray + focus refresh (recheck Reduce Transparency & trigger light poll with startup cooldown)
             let db_for_events = db.clone();
             let app_for_events = app.handle().clone();
             let coord_for_focus = coordinator.clone();
             let watcher_for_focus = watcher.clone();
+            let app_started_at = std::time::Instant::now();
             main_window.on_window_event(move |event| match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     let close_to_tray = db_for_events
@@ -107,15 +108,17 @@ pub fn run() {
                         let caps = platform::apply_window_vibrancy(&w, &mode);
                         let _ = app_for_events.emit(EVENT_PLATFORM_CAPABILITIES, caps);
                     }
-                    let c = coord_for_focus.clone();
-                    let wt = watcher_for_focus.clone();
-                    let h = app_for_events.clone();
-                    tauri::async_runtime::spawn(async move {
-                        if !wt.is_paused_sync() {
-                            let _ = c.poll_all_repositories_limited(Some(&h)).await;
-                            wt.mark_synced(Some(&h)).await;
-                        }
-                    });
+                    // Skip heavy focus polling during first 15s of cold startup so UI opens smoothly
+                    if app_started_at.elapsed() >= std::time::Duration::from_secs(15) {
+                        let c = coord_for_focus.clone();
+                        let wt = watcher_for_focus.clone();
+                        let h = app_for_events.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if !wt.is_paused_sync() && c.poll_if_due(Some(&h), 90).await {
+                                wt.mark_synced(Some(&h)).await;
+                            }
+                        });
+                    }
                 }
                 _ => {}
             });

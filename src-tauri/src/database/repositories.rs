@@ -366,6 +366,43 @@ impl Database {
         })
     }
 
+    pub fn get_poll_candidates(
+        &self,
+    ) -> AppResult<Vec<(String, String, String, String, String, bool)>> {
+        // (id, root_path, git_dir, common_git_dir, last_scanned_at, is_dirty_or_anomaly)
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT r.id, r.root_path, r.git_dir, r.common_git_dir, r.last_scanned_at,
+                        CASE
+                          WHEN COALESCE(s.staged_count,0) + COALESCE(s.unstaged_count,0)
+                               + COALESCE(s.untracked_count,0) + COALESCE(s.conflicted_count,0) > 0
+                               OR COALESCE(s.is_detached,0) = 1
+                               OR COALESCE(s.is_merging,0) = 1
+                               OR COALESCE(s.is_rebasing,0) = 1
+                               OR COALESCE(s.ahead_count,0) > 0
+                          THEN 1 ELSE 0
+                        END AS needs_poll
+                 FROM repositories r
+                 LEFT JOIN repository_status s ON s.repository_id = r.id
+                 WHERE r.is_missing = 0 AND r.is_accessible = 1
+                 ORDER BY r.is_pinned DESC, r.is_favorite DESC, COALESCE(r.last_activity_at, r.last_commit_at, r.updated_at) DESC",
+            )?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get::<_, i64>(5)? != 0,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
+        })
+    }
+
     pub fn update_watch_tiers(&self, full_workspace_ids: &[String]) -> AppResult<()> {
         let now = Utc::now().to_rfc3339();
         let full_set: std::collections::HashSet<&str> =

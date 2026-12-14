@@ -179,7 +179,7 @@ impl WatcherEngine {
         if let Some(ref aid) = active_repo_id {
             tier2_ids.insert(aid.clone());
         }
-        let max_tier2 = settings.active_workspace_limit.max(5);
+        let max_tier2 = settings.active_workspace_limit.clamp(5, 15);
         for (id, _, _, _, is_pinned, is_fav) in &repos {
             if *is_pinned || *is_fav || tier2_ids.len() < max_tier2 {
                 tier2_ids.insert(id.clone());
@@ -277,6 +277,9 @@ impl WatcherEngine {
                     }
                     maybe_path = rx_ev.recv() => {
                         let Some(raw_changed_path) = maybe_path else { break; };
+                        if is_high_frequency_noise_path(&raw_changed_path) {
+                            continue;
+                        }
                         let changed_path = crate::platform::normalize_path(&raw_changed_path);
 
                         // Match affected repositories first, then apply exclusion filtering ONLY to relative paths
@@ -344,6 +347,34 @@ impl WatcherEngine {
 
         Ok(())
     }
+}
+
+fn is_high_frequency_noise_path(raw: &Path) -> bool {
+    let s = raw.to_string_lossy().to_lowercase();
+    if s.ends_with(".lock") {
+        return true;
+    }
+    for noise in [
+        "/.git/objects/",
+        "\\.git\\objects\\",
+        "/.git/logs/refs/remotes/",
+        "\\.git\\logs\\refs\\remotes\\",
+        "/node_modules/",
+        "\\node_modules\\",
+        "/target/",
+        "\\target\\",
+        "/dist/",
+        "\\dist\\",
+        "/.next/",
+        "\\.next\\",
+        "/.gradle/",
+        "\\.gradle\\",
+    ] {
+        if s.contains(noise) {
+            return true;
+        }
+    }
+    false
 }
 
 fn strip_path_prefix(path: &Path, base: &Path) -> Option<PathBuf> {

@@ -7,16 +7,16 @@ use crate::events::{
 use crate::models::{
     DiffPayload, EventQuery, FetchResult, RepoDetail, RepoType, ScanResult, TimelineQuery,
 };
-use crate::services::git::inspector::inspect_repository;
+use crate::services::git::inspector::inspect_repository_with_options;
 use crate::services::git::parser::parse_numstat;
 use crate::services::git::run_git_raw;
 use crate::services::notification::NotificationService;
 use crate::services::scanner::discover_repositories_in_paths;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{Mutex, Semaphore};
 
@@ -26,6 +26,59 @@ pub struct RepositoryCoordinator {
     pub notifier: Arc<NotificationService>,
     repo_locks: Arc<Mutex<std::collections::HashMap<String, Arc<Mutex<()>>>>>,
     last_scan_duration_ms: Arc<AtomicU64>,
+    poll_in_progress: Arc<AtomicBool>,
+    last_poll_epoch_ms: Arc<AtomicU64>,
+}
+
+struct PollGuard {
+    flag: Arc<AtomicBool>,
+}
+
+impl Drop for PollGuard {
+    fn drop(&mut self) {
+        self.flag.store(false, Ordering::SeqCst);
+    }
+}
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn has_git_metadata_changed_since(
+    git_dir: &Path,
+    common_git_dir: &Path,
+    last_scanned_rfc3339: &str,
+) -> bool {
+    let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(last_scanned_rfc3339) else {
+        return true;
+    };
+    let baseline: SystemTime = parsed.into();
+    let check_from = baseline
+        .checked_sub(Duration::from_secs(1))
+        .unwrap_or(baseline);
+
+    let candidates = [
+        git_dir.join("HEAD"),
+        git_dir.join("index"),
+        git_dir.join("MERGE_HEAD"),
+        git_dir.join("REBASE_HEAD"),
+        common_git_dir.join("packed-refs"),
+        common_git_dir.join("FETCH_HEAD"),
+        common_git_dir.join("refs").join("heads"),
+    ];
+    for p in candidates {
+        if let Ok(meta) = std::fs::metadata(&p) {
+            if let Ok(modified) = meta.modified() {
+                if modified > check_from {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 impl RepositoryCoordinator {
@@ -35,6 +88,8 @@ impl RepositoryCoordinator {
             notifier,
             repo_locks: Arc::new(Mutex::new(std::collections::HashMap::new())),
             last_scan_duration_ms: Arc::new(AtomicU64::new(0)),
+            poll_in_progress: Arc::new(AtomicBool::new(false)),
+            last_poll_epoch_ms: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -57,6 +112,22 @@ impl RepositoryCoordinator {
         reason: &str,
         notify_changes: bool,
     ) -> AppResult<String> {
+        let (repo_id, _) = self
+            .sync_repository_path_inner(path, hint_type, app, reason, notify_changes, 5, true)
+            .await?;
+        Ok(repo_id)
+    }
+
+    async fn sync_repository_path_inner(
+        &self,
+        path: &Path,
+        hint_type: Option<RepoType>,
+        app: Option<&AppHandle>,
+        reason: &str,
+        notify_changes: bool,
+        max_merge_diffs: usize,
+        emit_ui_and_tray: bool,
+    ) -> AppResult<(String, bool)> {
         let key = path.to_string_lossy().to_string();
         let path_lock = self.lock_for_path(&key).await;
         let _guard = path_lock.lock().await;
@@ -67,7 +138,8 @@ impl RepositoryCoordinator {
             .ok()
             .flatten();
 
-        let snapshot = match inspect_repository(path, hint_type).await {
+        let snapshot = match inspect_repository_with_options(path, hint_type, max_merge_diffs).await
+        {
             Ok(s) => s,
             Err(err) => {
                 let _ = self.db.append_diagnostic_log(
@@ -83,6 +155,11 @@ impl RepositoryCoordinator {
         let repo_name = snapshot.repo.name.clone();
         let common_git_dir = snapshot.repo.common_git_dir.clone();
         let branch_now = snapshot.status.current_branch.clone();
+        let head_now = snapshot.status.head_oid.clone();
+        let dirty_now = snapshot.status.staged_count
+            + snapshot.status.unstaged_count
+            + snapshot.status.untracked_count
+            + snapshot.status.conflicted_count;
         let has_anomaly = snapshot.status.conflicted_count > 0
             || snapshot.status.is_detached
             || snapshot.status.is_merging
@@ -103,14 +180,33 @@ impl RepositoryCoordinator {
         self.db
             .insert_git_events_batch(&repo_id, &snapshot.events)?;
 
+        let state_changed = match prev_summary.as_ref() {
+            None => true,
+            Some(prev) => {
+                let prev_dirty = prev.status.staged_count
+                    + prev.status.unstaged_count
+                    + prev.status.untracked_count
+                    + prev.status.conflicted_count;
+                new_commits > 0
+                    || prev.status.current_branch != branch_now
+                    || prev.status.head_oid != head_now
+                    || prev_dirty != dirty_now
+                    || prev.status.ahead_count != snapshot.status.ahead_count
+                    || prev.status.behind_count != snapshot.status.behind_count
+            }
+        };
+
         if let Some(handle) = app {
-            let _ = handle.emit(
-                EVENT_REPOSITORIES_CHANGED,
-                RepositoriesChangedPayload {
-                    repository_ids: vec![repo_id.clone()],
-                    reason: reason.to_string(),
-                },
-            );
+            if emit_ui_and_tray {
+                let _ = handle.emit(
+                    EVENT_REPOSITORIES_CHANGED,
+                    RepositoriesChangedPayload {
+                        repository_ids: vec![repo_id.clone()],
+                        reason: reason.to_string(),
+                    },
+                );
+                crate::tray::refresh_tray_menu(handle, &self.db);
+            }
             if new_commits > 0 {
                 let _ = handle.emit(
                     EVENT_TIMELINE_UPDATED,
@@ -120,7 +216,6 @@ impl RepositoryCoordinator {
                     },
                 );
             }
-            crate::tray::refresh_tray_menu(handle, &self.db);
         }
 
         if notify_changes {
@@ -167,7 +262,7 @@ impl RepositoryCoordinator {
             }
         }
 
-        Ok(repo_id)
+        Ok((repo_id, state_changed))
     }
 
     pub async fn refresh_repository_by_id(
@@ -304,14 +399,17 @@ impl RepositoryCoordinator {
             handles.push(tokio::spawn(async move {
                 let _p = permit;
                 coord
-                    .sync_repository_path(
+                    .sync_repository_path_inner(
                         &item.path,
                         Some(item.hint_type),
                         app_clone.as_ref(),
                         "scan",
                         false,
+                        5,
+                        false,
                     )
                     .await
+                    .map(|(id, _)| id)
             }));
         }
 
@@ -488,18 +586,56 @@ impl RepositoryCoordinator {
         })
     }
 
-    pub async fn poll_all_repositories_limited(&self, app: Option<&AppHandle>) -> AppResult<()> {
-        let repos = self.db.get_all_repo_paths()?;
-        let semaphore = Arc::new(Semaphore::new(4));
+    pub async fn poll_if_due(&self, app: Option<&AppHandle>, min_interval_secs: u64) -> bool {
+        let now = now_epoch_ms();
+        let last = self.last_poll_epoch_ms.load(Ordering::Relaxed);
+        if last > 0 && now.saturating_sub(last) < min_interval_secs.saturating_mul(1000) {
+            return false;
+        }
+        if self.poll_in_progress.load(Ordering::SeqCst) {
+            return false;
+        }
+        match self.poll_all_repositories_limited(app).await {
+            Ok(ran) => ran,
+            Err(_) => false,
+        }
+    }
+
+    pub async fn poll_all_repositories_limited(&self, app: Option<&AppHandle>) -> AppResult<bool> {
+        if self
+            .poll_in_progress
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Ok(false);
+        }
+        let _poll_guard = PollGuard {
+            flag: self.poll_in_progress.clone(),
+        };
+        self.last_poll_epoch_ms
+            .store(now_epoch_ms(), Ordering::Relaxed);
+
+        let repos = self.db.get_poll_candidates()?;
+        let semaphore = Arc::new(Semaphore::new(2));
         let mut seen_paths = HashSet::new();
         let mut handles = Vec::new();
 
-        for (_id, root_path, _git_dir, _common, _pinned, _fav) in repos {
+        for (_id, root_path, git_dir, common_git_dir, last_scanned_at, is_dirty_or_anomaly) in repos
+        {
             if !seen_paths.insert(root_path.clone()) {
                 continue;
             }
             let p = PathBuf::from(&root_path);
             if !p.exists() {
+                continue;
+            }
+            if !is_dirty_or_anomaly
+                && !has_git_metadata_changed_since(
+                    Path::new(&git_dir),
+                    Path::new(&common_git_dir),
+                    &last_scanned_at,
+                )
+            {
                 continue;
             }
             let permit = semaphore
@@ -511,19 +647,47 @@ impl RepositoryCoordinator {
             let app_clone = app.cloned();
             handles.push(tokio::spawn(async move {
                 let _p = permit;
-                let _ = coord
-                    .sync_repository_path(&p, None, app_clone.as_ref(), "poll", true)
+                let res = coord
+                    .sync_repository_path_inner(
+                        &p,
+                        None,
+                        app_clone.as_ref(),
+                        "poll",
+                        true,
+                        2,
+                        false,
+                    )
                     .await;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                res
             }));
         }
 
+        let mut updated_ids = Vec::new();
         for h in handles {
-            let _ = h.await;
+            if let Ok(Ok((id, changed))) = h.await {
+                if changed {
+                    updated_ids.push(id);
+                }
+            }
         }
-        let _ = self
+        let marked_missing = self
             .db
-            .mark_missing_repositories(&seen_paths.into_iter().collect::<Vec<_>>());
-        Ok(())
+            .mark_missing_repositories(&seen_paths.into_iter().collect::<Vec<_>>())?;
+
+        if let Some(handle) = app {
+            if !updated_ids.is_empty() || marked_missing > 0 {
+                let _ = handle.emit(
+                    EVENT_REPOSITORIES_CHANGED,
+                    RepositoriesChangedPayload {
+                        repository_ids: updated_ids,
+                        reason: "poll".to_string(),
+                    },
+                );
+                crate::tray::refresh_tray_menu(handle, &self.db);
+            }
+        }
+        Ok(true)
     }
 }
 
@@ -605,5 +769,12 @@ mod tests {
             .await
             .unwrap();
         assert!(diff.diff_text.contains("+line1"));
+
+        // Verify metadata mtime guard detects idle vs newly touched files
+        let future_ts = (chrono::Utc::now() + chrono::Duration::seconds(10)).to_rfc3339();
+        let git_dir = PathBuf::from(&repo.git_dir);
+        assert!(!has_git_metadata_changed_since(&git_dir, &git_dir, &future_ts));
+        let past_ts = (chrono::Utc::now() - chrono::Duration::seconds(60)).to_rfc3339();
+        assert!(has_git_metadata_changed_since(&git_dir, &git_dir, &past_ts));
     }
 }
