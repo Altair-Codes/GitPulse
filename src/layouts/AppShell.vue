@@ -7,6 +7,7 @@ import {
   Archive,
   BarChart3,
   BookMarked,
+  Boxes,
   Folder,
   FolderGit2,
   GitBranch,
@@ -21,6 +22,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Workflow,
 } from "lucide-vue-next";
 import ThemeToggle from "@/components/common/ThemeToggle.vue";
 import CommandPalette from "@/components/common/CommandPalette.vue";
@@ -98,6 +100,8 @@ const devToolItems = computed(() => [
   },
   { path: "/stashes", label: "暂存栈", icon: Archive, color: "#06b6d4", badge: null },
   { path: "/history", label: "操作历史", icon: History, color: "#60a5fa", badge: null },
+  { path: "/batch", label: "批量管理", icon: Boxes, color: "#14b8a6", badge: null },
+  { path: "/pipelines", label: "分支流水线", icon: Workflow, color: "#f97316", badge: null },
   { path: "/conventions", label: "提交规范", icon: BookMarked, color: "#f472b6", badge: null },
 ]);
 

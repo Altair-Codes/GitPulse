@@ -363,7 +363,7 @@ pub struct DashboardSummary {
     pub recent_repositories: Vec<RepoSummary>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoListQuery {
     pub search: Option<String>,
@@ -1058,4 +1058,257 @@ pub struct GitTagItem {
     pub tagger_name: Option<String>,
     pub created_at: Option<String>,
     pub is_annotated: bool,
+}
+
+// =========================================================================
+// Phase 4 (v0.5.0): Batch Repository Operations & Custom Release Pipelines
+// =========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchOperationParams {
+    pub operation_type: String, // fetch | pull | push | switch_branch | create_branch | snapshot | health_check
+    pub repository_ids: Vec<String>,
+    pub branch_name: Option<String>,
+    pub start_point: Option<String>,
+    pub checkout_after_create: Option<bool>,
+    pub pull_rebase: Option<bool>,
+    pub set_upstream: Option<bool>,
+    pub snapshot_label: Option<String>,
+    pub max_concurrency: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchPreviewItem {
+    pub repository_id: String,
+    pub repository_name: String,
+    pub current_branch: Option<String>,
+    pub common_git_dir: String,
+    pub readiness: String, // ready | warning | skip
+    pub reason: String,
+    pub is_protected_branch: bool,
+    pub ahead_count: i64,
+    pub behind_count: i64,
+    pub dirty_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchPreviewResult {
+    pub operation_type: String,
+    pub total_count: usize,
+    pub ready_count: usize,
+    pub warning_count: usize,
+    pub skip_count: usize,
+    pub has_protected_branch_target: bool,
+    pub items: Vec<BatchPreviewItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchJobItemResult {
+    pub id: String,
+    pub job_id: String,
+    pub repository_id: String,
+    pub repository_name: String,
+    pub status: String, // pending | running | succeeded | skipped | failed | cancelled
+    pub message: String,
+    pub snapshot_id: Option<String>,
+    pub duration_ms: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchJobSummary {
+    pub id: String,
+    pub operation_type: String,
+    pub status: String, // running | completed | partial_failed | cancelled
+    pub total_count: usize,
+    pub succeeded_count: usize,
+    pub skipped_count: usize,
+    pub failed_count: usize,
+    pub cancelled_count: usize,
+    pub duration_ms: i64,
+    pub created_at: String,
+    pub finished_at: Option<String>,
+    pub items: Vec<BatchJobItemResult>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchProgressPayload {
+    pub job_id: String,
+    pub operation_type: String,
+    pub status: String,
+    pub total_count: usize,
+    pub completed_count: usize,
+    pub succeeded_count: usize,
+    pub skipped_count: usize,
+    pub failed_count: usize,
+    pub cancelled_count: usize,
+    pub latest_item: Option<BatchJobItemResult>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthCheckIssue {
+    pub code: String,
+    pub severity: String, // error | warning | info
+    pub title: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoHealthReport {
+    pub repository_id: String,
+    pub repository_name: String,
+    pub root_path: String,
+    pub current_branch: Option<String>,
+    pub health_status: String, // healthy | warning | critical
+    pub issues: Vec<HealthCheckIssue>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchHealthCheckResult {
+    pub total_checked: usize,
+    pub healthy_count: usize,
+    pub warning_count: usize,
+    pub critical_count: usize,
+    pub reports: Vec<RepoHealthReport>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PipelineStageConfig {
+    pub id: String,
+    pub name: String,
+    pub source_branch: String,
+    pub target_branch: String,
+    pub no_ff: bool,
+    pub push_after_merge: bool,
+    pub require_clean_workspace: bool,
+    pub require_source_pushed: bool,
+    pub create_snapshot_before: bool,
+}
+
+impl Default for PipelineStageConfig {
+    fn default() -> Self {
+        Self {
+            id: "stage-release".to_string(),
+            name: "开发合并至生产".to_string(),
+            source_branch: "develop_sq".to_string(),
+            target_branch: "master_sq".to_string(),
+            no_ff: true,
+            push_after_merge: false,
+            require_clean_workspace: true,
+            require_source_pushed: true,
+            create_snapshot_before: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleasePipeline {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub repository_ids: Vec<String>,
+    pub stages: Vec<PipelineStageConfig>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveReleasePipelineInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub description: String,
+    pub repository_ids: Vec<String>,
+    pub stages: Vec<PipelineStageConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineRepoPreflight {
+    pub repository_id: String,
+    pub repository_name: String,
+    pub current_branch: Option<String>,
+    pub source_exists: bool,
+    pub target_exists: bool,
+    pub dirty_count: i64,
+    pub source_ahead_of_target: i64,
+    pub source_unpushed: i64,
+    pub target_behind_remote: i64,
+    pub changed_files_count: i64,
+    pub commit_subjects: Vec<String>,
+    pub merge_conflict_likely: Option<bool>,
+    pub conflict_files: Vec<String>,
+    pub is_protected_target: bool,
+    pub readiness: String, // ready | warning | blocked | noop
+    pub blockers: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelinePreflightResult {
+    pub pipeline_id: String,
+    pub pipeline_name: String,
+    pub stage: PipelineStageConfig,
+    pub total_count: usize,
+    pub ready_count: usize,
+    pub noop_count: usize,
+    pub blocked_count: usize,
+    pub requires_protected_confirm: bool,
+    pub protected_targets: Vec<String>,
+    pub items: Vec<PipelineRepoPreflight>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineRepoRunResult {
+    pub repository_id: String,
+    pub repository_name: String,
+    pub status: String, // succeeded | skipped | failed | conflict
+    pub message: String,
+    pub snapshot_id: Option<String>,
+    pub merged_commits: i64,
+    pub pushed: bool,
+    pub duration_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineRunRecord {
+    pub id: String,
+    pub pipeline_id: String,
+    pub pipeline_name: String,
+    pub stage_name: String,
+    pub source_branch: String,
+    pub target_branch: String,
+    pub status: String, // running | completed | partial_failed | cancelled
+    pub total_count: usize,
+    pub succeeded_count: usize,
+    pub skipped_count: usize,
+    pub failed_count: usize,
+    pub results: Vec<PipelineRepoRunResult>,
+    pub duration_ms: i64,
+    pub created_at: String,
+    pub finished_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineProgressPayload {
+    pub run_id: String,
+    pub pipeline_id: String,
+    pub stage_name: String,
+    pub total_count: usize,
+    pub completed_count: usize,
+    pub latest_result: Option<PipelineRepoRunResult>,
 }

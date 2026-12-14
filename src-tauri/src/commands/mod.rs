@@ -1,8 +1,10 @@
+pub mod batch;
 pub mod branches;
 pub mod classification;
 pub mod commits;
 pub mod diagnostics;
 pub mod git_write;
+pub mod pipeline;
 pub mod repositories;
 pub mod safety;
 pub mod statistics;

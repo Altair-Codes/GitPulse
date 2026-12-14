@@ -1,3 +1,4 @@
+pub mod batch;
 pub mod branches;
 pub mod classification;
 pub mod commits;
@@ -15,6 +16,7 @@ const MIGRATION_0001: &str = include_str!("../../migrations/0001_init.sql");
 const MIGRATION_0002: &str = include_str!("../../migrations/0002_v2_foundation.sql");
 const MIGRATION_0003: &str = include_str!("../../migrations/0003_safety_and_write_ops.sql");
 const MIGRATION_0004: &str = include_str!("../../migrations/0004_v4_visual_git.sql");
+const MIGRATION_0005: &str = include_str!("../../migrations/0005_v5_batch_and_pipelines.sql");
 
 #[derive(Clone)]
 pub struct Database {
@@ -109,6 +111,7 @@ impl Database {
             (2, MIGRATION_0002),
             (3, MIGRATION_0003),
             (4, MIGRATION_0004),
+            (5, MIGRATION_0005),
         ];
         let mut conn = self.conn.lock().map_err(|_| {
             crate::error::AppError::Internal("数据库连接锁已损坏".to_string())
@@ -168,8 +171,8 @@ mod tests {
                 Ok(c)
             })
             .expect("count tables");
-        // 13 core tables + 4 v2 tables + 2 v3 tables (safety_snapshots, operation_history) + schema_migrations
-        assert_eq!(count, 20);
+        // 13 core tables + 4 v2 tables + 2 v3 tables + 4 v5 tables (batch_jobs, batch_job_items, release_pipelines, pipeline_runs) + schema_migrations
+        assert_eq!(count, 24);
     }
 
     #[test]

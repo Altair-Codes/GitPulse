@@ -713,3 +713,215 @@ export interface GitTagItem {
   createdAt: string | null;
   isAnnotated: boolean;
 }
+
+// =========================================================================
+// Phase 4 (v0.5.0): Batch Repository Operations & Custom Release Pipelines
+// =========================================================================
+
+export type BatchOperationType =
+  | "fetch"
+  | "pull"
+  | "push"
+  | "switch_branch"
+  | "create_branch"
+  | "snapshot"
+  | "health_check";
+
+export interface BatchOperationParams {
+  operationType: BatchOperationType | string;
+  repositoryIds: string[];
+  branchName?: string | null;
+  startPoint?: string | null;
+  checkoutAfterCreate?: boolean | null;
+  pullRebase?: boolean | null;
+  setUpstream?: boolean | null;
+  snapshotLabel?: string | null;
+  maxConcurrency?: number | null;
+}
+
+export interface BatchPreviewItem {
+  repositoryId: string;
+  repositoryName: string;
+  currentBranch: string | null;
+  commonGitDir: string;
+  readiness: "ready" | "warning" | "skip" | string;
+  reason: string;
+  isProtectedBranch: boolean;
+  aheadCount: number;
+  behindCount: number;
+  dirtyCount: number;
+}
+
+export interface BatchPreviewResult {
+  operationType: string;
+  totalCount: number;
+  readyCount: number;
+  warningCount: number;
+  skipCount: number;
+  hasProtectedBranchTarget: boolean;
+  items: BatchPreviewItem[];
+}
+
+export interface BatchJobItemResult {
+  id: string;
+  jobId: string;
+  repositoryId: string;
+  repositoryName: string;
+  status: "pending" | "running" | "succeeded" | "skipped" | "failed" | "cancelled" | string;
+  message: string;
+  snapshotId: string | null;
+  durationMs: number;
+  createdAt: string;
+}
+
+export interface BatchJobSummary {
+  id: string;
+  operationType: string;
+  status: "running" | "completed" | "partial_failed" | "cancelled" | string;
+  totalCount: number;
+  succeededCount: number;
+  skippedCount: number;
+  failedCount: number;
+  cancelledCount: number;
+  durationMs: number;
+  createdAt: string;
+  finishedAt: string | null;
+  items: BatchJobItemResult[];
+}
+
+export interface BatchProgressPayload {
+  jobId: string;
+  operationType: string;
+  status: string;
+  totalCount: number;
+  completedCount: number;
+  succeededCount: number;
+  skippedCount: number;
+  failedCount: number;
+  cancelledCount: number;
+  latestItem: BatchJobItemResult | null;
+}
+
+export interface HealthCheckIssue {
+  code: string;
+  severity: "error" | "warning" | "info" | string;
+  title: string;
+  detail: string;
+}
+
+export interface RepoHealthReport {
+  repositoryId: string;
+  repositoryName: string;
+  rootPath: string;
+  currentBranch: string | null;
+  healthStatus: "healthy" | "warning" | "critical" | string;
+  issues: HealthCheckIssue[];
+}
+
+export interface BatchHealthCheckResult {
+  totalChecked: number;
+  healthyCount: number;
+  warningCount: number;
+  criticalCount: number;
+  reports: RepoHealthReport[];
+}
+
+export interface PipelineStageConfig {
+  id: string;
+  name: string;
+  sourceBranch: string;
+  targetBranch: string;
+  noFf: boolean;
+  pushAfterMerge: boolean;
+  requireCleanWorkspace: boolean;
+  requireSourcePushed: boolean;
+  createSnapshotBefore: boolean;
+}
+
+export interface ReleasePipeline {
+  id: string;
+  name: string;
+  description: string;
+  repositoryIds: string[];
+  stages: PipelineStageConfig[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveReleasePipelineInput {
+  id?: string | null;
+  name: string;
+  description: string;
+  repositoryIds: string[];
+  stages: PipelineStageConfig[];
+}
+
+export interface PipelineRepoPreflight {
+  repositoryId: string;
+  repositoryName: string;
+  currentBranch: string | null;
+  sourceExists: boolean;
+  targetExists: boolean;
+  dirtyCount: number;
+  sourceAheadOfTarget: number;
+  sourceUnpushed: number;
+  targetBehindRemote: number;
+  changedFilesCount: number;
+  commitSubjects: string[];
+  mergeConflictLikely: boolean | null;
+  conflictFiles: string[];
+  isProtectedTarget: boolean;
+  readiness: "ready" | "warning" | "blocked" | "noop" | string;
+  blockers: string[];
+}
+
+export interface PipelinePreflightResult {
+  pipelineId: string;
+  pipelineName: string;
+  stage: PipelineStageConfig;
+  totalCount: number;
+  readyCount: number;
+  noopCount: number;
+  blockedCount: number;
+  requiresProtectedConfirm: boolean;
+  protectedTargets: string[];
+  items: PipelineRepoPreflight[];
+}
+
+export interface PipelineRepoRunResult {
+  repositoryId: string;
+  repositoryName: string;
+  status: "succeeded" | "skipped" | "failed" | "conflict" | string;
+  message: string;
+  snapshotId: string | null;
+  mergedCommits: number;
+  pushed: boolean;
+  durationMs: number;
+}
+
+export interface PipelineRunRecord {
+  id: string;
+  pipelineId: string;
+  pipelineName: string;
+  stageName: string;
+  sourceBranch: string;
+  targetBranch: string;
+  status: "running" | "completed" | "partial_failed" | "cancelled" | string;
+  totalCount: number;
+  succeededCount: number;
+  skippedCount: number;
+  failedCount: number;
+  results: PipelineRepoRunResult[];
+  durationMs: number;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface PipelineProgressPayload {
+  runId: string;
+  pipelineId: string;
+  stageName: string;
+  totalCount: number;
+  completedCount: number;
+  latestResult: PipelineRepoRunResult | null;
+}

@@ -10,9 +10,11 @@ pub mod tray;
 
 use crate::database::Database;
 use crate::events::EVENT_PLATFORM_CAPABILITIES;
+use crate::services::batch::BatchService;
 use crate::services::git_write::locks::RepoWriteLockPool;
 use crate::services::git_write::GitWriteEngine;
 use crate::services::notification::NotificationService;
+use crate::services::pipeline::PipelineService;
 use crate::services::repository::RepositoryCoordinator;
 use crate::services::safety::SnapshotService;
 use crate::services::watcher::WatcherEngine;
@@ -56,12 +58,25 @@ pub fn run() {
                 snapshot_service.clone(),
                 lock_pool,
             );
+            let batch_service = BatchService::new(
+                db.clone(),
+                coordinator.clone(),
+                git_writer.clone(),
+                snapshot_service.clone(),
+            );
+            let pipeline_service = PipelineService::new(
+                db.clone(),
+                git_writer.clone(),
+                snapshot_service.clone(),
+            );
 
             app.manage(db.clone());
             app.manage(coordinator.clone());
             app.manage(watcher.clone());
             app.manage(snapshot_service);
             app.manage(git_writer);
+            app.manage(batch_service);
+            app.manage(pipeline_service);
 
             // Build main window conditionally per OS
             let mut win_builder =
@@ -251,6 +266,17 @@ pub fn run() {
             commands::visual_git::git_create_tag,
             commands::visual_git::git_delete_tag,
             commands::visual_git::list_all_stashes,
+            commands::batch::preview_batch_operation,
+            commands::batch::execute_batch_operation,
+            commands::batch::cancel_batch_job,
+            commands::batch::list_batch_jobs,
+            commands::batch::run_batch_health_check,
+            commands::pipeline::list_release_pipelines,
+            commands::pipeline::save_release_pipeline,
+            commands::pipeline::delete_release_pipeline,
+            commands::pipeline::preflight_pipeline_stage,
+            commands::pipeline::execute_pipeline_stage,
+            commands::pipeline::list_pipeline_runs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GitPulse");
