@@ -82,7 +82,7 @@ const rowVirtualizer = useVirtualizer(
   computed(() => ({
     count: list.value.length,
     getScrollElement: () => scrollContainerRef.value,
-    estimateSize: () => 82,
+    estimateSize: () => 64,
     overscan: 10,
   }))
 );
@@ -362,6 +362,8 @@ onMounted(() => {
         <div
           v-for="vRow in virtualRows"
           :key="list[vRow.index].id"
+          :ref="(el) => rowVirtualizer.measureElement(el as Element | null)"
+          :data-index="vRow.index"
           class="absolute left-0 top-0 w-full"
           :style="{
             transform: `translateY(${vRow.start}px)`,

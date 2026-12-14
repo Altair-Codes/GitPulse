@@ -74,7 +74,7 @@ function goWithFilter(statusFilter: string) {
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[1120px] space-y-5 p-5">
+    <div class="w-full space-y-4 p-5">
     <!-- KPI Strip -->
     <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <button
