@@ -2,13 +2,14 @@
 import { computed } from "vue";
 import {
   AlertTriangle,
-  GitBranch,
   Layers,
   Pin,
   Star,
 } from "lucide-vue-next";
+import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
+import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import type { RepoSummary } from "@/types/ipc";
 
@@ -111,18 +112,31 @@ const typeTag = computed(() => {
         />
       </div>
 
-      <div class="mt-0.5 flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-        <span class="truncate">
-          {{ repo.status.latestCommitMessage || repo.rootPath }}
+      <div class="mt-0.5 flex min-w-0 items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+        <CommitMessageText
+          v-if="repo.status.latestCommitMessage"
+          :subject="repo.status.latestCommitMessage"
+          class="min-w-0 flex-1"
+        />
+        <span v-else class="gp-path-text truncate font-mono text-[11px]">
+          {{ repo.rootPath }}
         </span>
       </div>
     </div>
 
-    <!-- Middle: Branch & Status -->
-    <div class="flex shrink-0 items-center gap-2.5">
-      <div class="hidden items-center gap-1 rounded-[var(--radius-pill)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)] md:inline-flex">
-        <GitBranch class="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-        <span class="max-w-[130px] truncate">
+    <!-- Middle: Dual Branch Capsules & Status -->
+    <div class="flex shrink-0 items-center gap-2">
+      <div class="hidden items-center md:inline-flex">
+        <IdeaRefPillGroup
+          v-if="repo.branchBadges && repo.branchBadges.length > 0"
+          :refs="repo.branchBadges"
+          compact
+          :max-pills="2"
+        />
+        <span
+          v-else
+          class="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--text-secondary)]"
+        >
           {{ repo.status.currentBranch || "HEAD" }}
         </span>
       </div>

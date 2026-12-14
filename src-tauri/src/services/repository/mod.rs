@@ -851,5 +851,27 @@ mod tests {
             "merge commit diff should include first-parent file diff, got: {}",
             diff.diff_text
         );
+
+        // Verify RepoSummary.branch_badges returns both master_sq (current) and develop_sq for dual-capsule rendering
+        let badge_names: Vec<&str> = detail
+            .summary
+            .branch_badges
+            .iter()
+            .map(|b| b.short_name.as_str())
+            .collect();
+        assert!(
+            badge_names.contains(&"master_sq") && badge_names.contains(&"develop_sq"),
+            "expected both master_sq and develop_sq in branch_badges, got: {:?}",
+            badge_names
+        );
+
+        // Verify customizable ColorSchemeSettings persists round-trip in SQLite app_settings
+        let mut settings = db.get_app_settings().unwrap();
+        settings.color_scheme.path_color = "#3b82f6".to_string();
+        settings.color_scheme.commit_fix_color = "#ef4444".to_string();
+        db.save_app_settings(&settings).unwrap();
+        let reloaded = db.get_app_settings().unwrap();
+        assert_eq!(reloaded.color_scheme.path_color, "#3b82f6");
+        assert_eq!(reloaded.color_scheme.commit_fix_color, "#ef4444");
     }
 }

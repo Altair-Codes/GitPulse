@@ -39,6 +39,21 @@
 
   --shadow-popover: 0 10px 30px oklch(0.15 0.02 260 / 0.10), 0 1px 3px oklch(0.15 0.02 260 / 0.06);
   --shadow-drawer: -12px 0 36px oklch(0.15 0.02 260 / 0.08);
+
+  /* User-Customizable Semantic Typography & Capsule Palette */
+  --gp-color-path: #4da3ff;
+  --gp-color-branch-current: #eab308;
+  --gp-color-branch-local: #10b981;
+  --gp-color-branch-remote: #a78bfa;
+  --gp-color-commit-feat: #10b981;
+  --gp-color-commit-fix: #f43f5e;
+  --gp-color-commit-refactor: #a855f7;
+  --gp-color-commit-perf: #f59e0b;
+  --gp-color-commit-docs: #38bdf8;
+  --gp-color-commit-chore: #818cf8;
+  --gp-color-commit-style: #ec4899;
+  --gp-color-commit-test: #84cc16;
+  --gp-color-commit-merge: #06b6d4;
 }
 
 html[data-theme="dark"] {

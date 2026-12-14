@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { GitBranch, Pin, Star } from "lucide-vue-next";
+import { Pin, Star } from "lucide-vue-next";
+import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
+import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import type { RepoSummary } from "@/types/ipc";
 
@@ -49,16 +51,21 @@ function shortenPath(p: string): string {
                   {{ repo.customName || repo.name }}
                 </span>
               </div>
-              <div class="mt-0.5 truncate font-mono text-[10.5px] text-[var(--text-muted)]">
+              <div class="gp-path-text mt-0.5 truncate font-mono text-[10.5px] opacity-90">
                 {{ repo.customName ? `${repo.name} · ` : "" }}{{ shortenPath(repo.rootPath) }}
               </div>
             </div>
             <StatusBadge :repo="repo" compact />
           </div>
 
-          <p class="mt-2 line-clamp-2 min-h-[32px] text-[12px] text-[var(--text-secondary)]">
-            {{ repo.status.latestCommitMessage || "暂无最近提交记录" }}
-          </p>
+          <div class="mt-2 min-h-[32px] text-[12px] text-[var(--text-secondary)]">
+            <CommitMessageText
+              v-if="repo.status.latestCommitMessage"
+              :subject="repo.status.latestCommitMessage"
+              :truncate="false"
+            />
+            <span v-else class="text-[var(--text-muted)]">暂无最近提交记录</span>
+          </div>
 
           <div v-if="repo.groupName || repo.tags.length > 0" class="mt-2 flex flex-wrap gap-1">
             <span
@@ -77,13 +84,17 @@ function shortenPath(p: string): string {
           </div>
         </div>
 
-        <div class="mt-3 flex items-center justify-between border-t border-[var(--border-subtle)]/70 pt-2 text-[11px] text-[var(--text-muted)]">
-          <div class="flex min-w-0 items-center gap-1.5 font-mono">
-            <GitBranch class="h-3 w-3 shrink-0" />
-            <span class="max-w-[130px] truncate text-[var(--text-secondary)]">
+        <div class="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)]/70 pt-2 text-[11px] text-[var(--text-muted)]">
+          <div class="flex min-w-0 flex-1 items-center overflow-hidden">
+            <IdeaRefPillGroup
+              v-if="repo.branchBadges && repo.branchBadges.length > 0"
+              :refs="repo.branchBadges"
+              compact
+              :max-pills="2"
+            />
+            <span v-else class="truncate font-mono text-[var(--text-secondary)]">
               {{ repo.status.currentBranch || "HEAD" }}
             </span>
-            <span>({{ repo.branchCount }})</span>
           </div>
 
           <div class="flex items-center gap-1.5" @click.stop>

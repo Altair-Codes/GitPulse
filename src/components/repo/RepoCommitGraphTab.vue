@@ -16,6 +16,7 @@ import {
 } from "lucide-vue-next";
 import { commitsApi } from "@/api/commits";
 import { visualGitApi } from "@/api/visualGit";
+import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import UnifiedSplitDiffViewer from "@/components/diff/UnifiedSplitDiffViewer.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
@@ -450,13 +451,12 @@ onMounted(() => loadGraph(true));
           <!-- Subject + Compact Refs -->
           <div class="min-w-0 flex-1 py-1">
             <div class="flex min-w-0 items-center gap-1.5">
-              <span
-                class="min-w-0 flex-1 truncate text-[12px] text-[var(--text-primary)]"
+              <div
+                class="flex min-w-0 flex-1 items-center text-[12px] text-[var(--text-primary)]"
                 :class="row.isHead ? 'font-semibold' : 'font-normal'"
-                :title="row.node.subject"
               >
-                {{ row.node.subject }}
-              </span>
+                <CommitMessageText :subject="row.node.subject" class="min-w-0 flex-1" />
+              </div>
               <span class="shrink-0 font-mono tabular-nums text-[10.5px] text-[var(--text-muted)]">
                 {{ formatRelativeTime(row.node.committedAt) }}
               </span>
@@ -545,8 +545,8 @@ onMounted(() => loadGraph(true));
                 class="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-mono text-[11px] hover:bg-[var(--surface-hover)]"
                 @click.stop="openCommitDiffModal(row.node, f.path)"
               >
-                <span class="flex min-w-0 items-center gap-1.5 truncate text-[var(--text-primary)]">
-                  <FileCode2 class="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                <span class="gp-path-text flex min-w-0 items-center gap-1.5 truncate">
+                  <FileCode2 class="h-3 w-3 shrink-0 opacity-75" />
                   <span class="truncate">{{ f.path }}</span>
                 </span>
                 <span class="shrink-0 tabular-nums text-[10.5px]">

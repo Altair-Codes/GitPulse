@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import type { CommitGraphNode } from "@/types/ipc";
@@ -277,10 +278,11 @@ const svgWidth = computed(() => {
       </svg>
 
       <!-- Commit Subject -->
-      <div class="min-w-0 flex-1 truncate text-[12.5px] text-[var(--text-primary)]">
-        <span :class="row.isHead ? 'font-semibold' : 'font-normal'">
-          {{ row.node.subject }}
-        </span>
+      <div
+        class="flex min-w-0 flex-1 items-center text-[12.5px] text-[var(--text-primary)]"
+        :class="row.isHead ? 'font-semibold' : 'font-normal'"
+      >
+        <CommitMessageText :subject="row.node.subject" class="min-w-0 flex-1" />
       </div>
 
       <!-- IDEA-style Stacked Branch & Tag Badges (origin & develop_sq | origin & master_sq) -->

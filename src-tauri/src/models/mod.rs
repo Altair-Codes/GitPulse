@@ -222,6 +222,7 @@ pub struct RepoSummary {
     pub worktree_count: i64,
     pub branch_count: i64,
     pub tags: Vec<RepoTag>,
+    pub branch_badges: Vec<CommitRefBadge>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -563,6 +564,46 @@ pub struct ExternalTool {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+pub struct ColorSchemeSettings {
+    pub path_color: String,
+    pub branch_current_color: String,
+    pub branch_local_color: String,
+    pub branch_remote_color: String,
+    pub commit_convention_enabled: bool,
+    pub commit_feat_color: String,
+    pub commit_fix_color: String,
+    pub commit_refactor_color: String,
+    pub commit_perf_color: String,
+    pub commit_docs_color: String,
+    pub commit_chore_color: String,
+    pub commit_style_color: String,
+    pub commit_test_color: String,
+    pub commit_merge_color: String,
+}
+
+impl Default for ColorSchemeSettings {
+    fn default() -> Self {
+        Self {
+            path_color: "#4da3ff".to_string(),
+            branch_current_color: "#eab308".to_string(),
+            branch_local_color: "#10b981".to_string(),
+            branch_remote_color: "#a78bfa".to_string(),
+            commit_convention_enabled: true,
+            commit_feat_color: "#10b981".to_string(),
+            commit_fix_color: "#f43f5e".to_string(),
+            commit_refactor_color: "#a855f7".to_string(),
+            commit_perf_color: "#f59e0b".to_string(),
+            commit_docs_color: "#38bdf8".to_string(),
+            commit_chore_color: "#818cf8".to_string(),
+            commit_style_color: "#ec4899".to_string(),
+            commit_test_color: "#84cc16".to_string(),
+            commit_merge_color: "#06b6d4".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct AppSettings {
     pub theme: String,                 // system | light | dark
     pub vibrancy_mode: String,         // auto | enabled | disabled
@@ -584,6 +625,7 @@ pub struct AppSettings {
     pub snapshot_retention_days: u64,  // default 30
     pub snapshot_max_mb: u64,          // default 500
     pub protected_branches: Vec<String>,
+    pub color_scheme: ColorSchemeSettings,
 }
 
 impl Default for AppSettings {
@@ -614,6 +656,7 @@ impl Default for AppSettings {
                 "master_sq".to_string(),
                 "release/*".to_string(),
             ],
+            color_scheme: ColorSchemeSettings::default(),
         }
     }
 }

@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Activity, FolderPlus, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-vue-next";
 import { isTauriRuntime } from "@/api/client";
 import ClassificationRulesPanel from "@/components/settings/ClassificationRulesPanel.vue";
+import ColorSchemeSettingsPanel from "@/components/settings/ColorSchemeSettingsPanel.vue";
 import { useAppStore } from "@/stores/app";
 import type { ThemeMode, VibrancyMode } from "@/types/ipc";
 
@@ -260,6 +261,9 @@ async function handleAddExclusion() {
       </div>
     </section>
 
+    <!-- Customizable Semantic Color & Conventional Commit Highlighting -->
+    <ColorSchemeSettingsPanel />
+
     <!-- Scan Paths & Exclusions -->
     <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
       <div class="flex items-center justify-between">
@@ -285,7 +289,7 @@ async function handleAddExclusion() {
           :key="sp.id"
           class="flex items-center justify-between gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2 text-[12px]"
         >
-          <span class="truncate font-mono text-[var(--text-primary)] selectable">{{ sp.path }}</span>
+          <span class="gp-path-text truncate font-mono selectable">{{ sp.path }}</span>
           <div class="flex shrink-0 items-center gap-1.5">
             <button
               type="button"

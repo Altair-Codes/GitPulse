@@ -23,12 +23,14 @@ import {
   Upload,
   X,
 } from "lucide-vue-next";
+import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import RepoCommitGraphTab from "@/components/repo/RepoCommitGraphTab.vue";
 import RepoWorkspaceActions from "@/components/repo/RepoWorkspaceActions.vue";
 import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
+import { getReflogEventBadgeStyle } from "@/composables/useColorScheme";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useRepoWriteActions } from "@/composables/useRepoWriteActions";
 import { useAppStore } from "@/stores/app";
@@ -179,7 +181,7 @@ async function handleGroupChange(e: Event) {
             </h2>
             <StatusBadge v-if="summary" :repo="summary" class="shrink-0" />
           </div>
-          <p class="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)] selectable">
+          <p class="gp-path-text mt-0.5 truncate font-mono text-[11px] selectable">
             {{ summary?.customName ? `${summary.name} · ` : "" }}{{ summary?.rootPath }}
           </p>
         </div>
@@ -395,12 +397,23 @@ async function handleGroupChange(e: Event) {
           <div class="grid grid-cols-2 gap-2.5 text-[12px]">
             <div class="rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-3">
               <div class="text-[11px] text-[var(--text-muted)]">当前分支</div>
-              <div class="mt-1 flex items-center gap-1.5 font-mono font-medium text-[var(--text-primary)]">
-                <GitBranch class="h-3.5 w-3.5 text-[var(--accent-cobalt)]" />
+              <div
+                class="mt-1 flex items-center gap-1.5 font-mono font-semibold"
+                style="color: var(--gp-color-branch-current)"
+              >
+                <GitBranch class="h-3.5 w-3.5 shrink-0" />
                 <span class="truncate">{{ summary.status.currentBranch || "HEAD" }}</span>
               </div>
-              <div class="mt-1 text-[11px] text-[var(--text-secondary)]">
-                上游：{{ summary.status.upstreamBranch || "未设置上游" }}
+              <div class="mt-1 truncate text-[11px] text-[var(--text-secondary)]">
+                上游：
+                <span
+                  v-if="summary.status.upstreamBranch"
+                  class="font-mono"
+                  style="color: var(--gp-color-branch-remote)"
+                >
+                  {{ summary.status.upstreamBranch }}
+                </span>
+                <span v-else>未设置上游</span>
               </div>
             </div>
 
@@ -464,7 +477,7 @@ async function handleGroupChange(e: Event) {
             class="rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2 text-[11px]"
           >
             <div class="text-[var(--text-muted)]">远程仓库地址（已脱敏）</div>
-            <div class="mt-0.5 truncate font-mono text-[var(--text-secondary)] selectable">
+            <div class="gp-path-text mt-0.5 truncate font-mono selectable">
               {{ summary.remoteUrlSanitized }}
             </div>
           </div>
@@ -479,7 +492,10 @@ async function handleGroupChange(e: Event) {
                 class="flex items-center justify-between gap-2 rounded-[var(--radius-item)] px-2.5 py-1.5 text-[12px] hover:bg-[var(--surface-hover)]"
               >
                 <div class="flex min-w-0 flex-1 items-center gap-1.5">
-                  <span class="shrink-0 rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                  <span
+                    class="shrink-0 rounded border px-1.5 py-0 font-mono text-[10px] font-medium"
+                    :style="getReflogEventBadgeStyle(ev.eventType)"
+                  >
                     {{ ev.eventType }}
                   </span>
                   <span class="min-w-0 flex-1 truncate text-[var(--text-primary)]">{{ ev.summary }}</span>
@@ -557,8 +573,14 @@ async function handleGroupChange(e: Event) {
                     {{ b.agentHint }}
                   </span>
                 </div>
-                <div class="mt-1 truncate text-[11px] text-[var(--text-muted)]">
-                  {{ formatRelativeTime(b.lastCommitAt) }} · {{ b.lastCommitSubject || "暂无提交" }}
+                <div class="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                  <span class="shrink-0 tabular-nums">{{ formatRelativeTime(b.lastCommitAt) }} ·</span>
+                  <CommitMessageText
+                    v-if="b.lastCommitSubject"
+                    :subject="b.lastCommitSubject"
+                    class="min-w-0 flex-1 text-[var(--text-secondary)]"
+                  />
+                  <span v-else>暂无提交</span>
                 </div>
               </div>
 
@@ -665,7 +687,7 @@ async function handleGroupChange(e: Event) {
               </div>
               <QuickOpenMenu :repo-path="wt.worktreePath" compact />
             </div>
-            <div class="mt-1 truncate font-mono text-[11px] text-[var(--text-muted)] selectable">
+            <div class="gp-path-text mt-1 truncate font-mono text-[11px] selectable">
               {{ wt.worktreePath }}
             </div>
           </div>

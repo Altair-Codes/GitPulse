@@ -4,6 +4,7 @@ import { Activity, ChevronDown, ChevronRight, Search } from "lucide-vue-next";
 import CommitItem from "@/components/commit/CommitItem.vue";
 import CommitDiffPanel from "@/components/commit/CommitDiffPanel.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
+import { getReflogEventBadgeStyle } from "@/composables/useColorScheme";
 import { formatRelativeTime, getTimelineDayGroup } from "@/composables/useRelativeTime";
 import { useTimelineStore } from "@/stores/timeline";
 import { useRepositoriesStore } from "@/stores/repositories";
@@ -182,7 +183,10 @@ onMounted(() => {
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <span class="font-semibold text-[var(--text-primary)]">{{ ev.repositoryName }}</span>
-              <span class="rounded bg-[var(--accent-cobalt-bg)] px-1.5 py-0 font-mono text-[10px] text-[var(--accent-cobalt)]">
+              <span
+                class="rounded border px-1.5 py-0 font-mono text-[10px] font-medium"
+                :style="getReflogEventBadgeStyle(ev.eventType)"
+              >
                 {{ ev.eventType }}
               </span>
               <span v-if="ev.refName" class="font-mono text-[11px] text-[var(--text-muted)]">

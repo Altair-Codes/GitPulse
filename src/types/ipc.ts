@@ -167,6 +167,7 @@ export interface RepoSummary {
   worktreeCount: number;
   branchCount: number;
   tags: RepoTag[];
+  branchBadges: CommitRefBadge[];
 }
 
 export interface BranchItem {
@@ -446,6 +447,23 @@ export interface ExternalTool {
   executable: string | null;
 }
 
+export interface ColorSchemeSettings {
+  pathColor: string;
+  branchCurrentColor: string;
+  branchLocalColor: string;
+  branchRemoteColor: string;
+  commitConventionEnabled: boolean;
+  commitFeatColor: string;
+  commitFixColor: string;
+  commitRefactorColor: string;
+  commitPerfColor: string;
+  commitDocsColor: string;
+  commitChoreColor: string;
+  commitStyleColor: string;
+  commitTestColor: string;
+  commitMergeColor: string;
+}
+
 export interface AppSettings {
   theme: ThemeMode;
   vibrancyMode: VibrancyMode;
@@ -467,6 +485,7 @@ export interface AppSettings {
   snapshotRetentionDays: number;
   snapshotMaxMb: number;
   protectedBranches: string[];
+  colorScheme: ColorSchemeSettings;
 }
 
 export interface ScanProgressPayload {

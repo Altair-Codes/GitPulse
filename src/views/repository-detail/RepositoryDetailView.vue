@@ -21,6 +21,7 @@ import {
   Upload,
 } from "lucide-vue-next";
 import { repositoriesApi } from "@/api/repositories";
+import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
@@ -28,6 +29,7 @@ import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import RepoCommitGraphTab from "@/components/repo/RepoCommitGraphTab.vue";
 import RepoWorkspaceActions from "@/components/repo/RepoWorkspaceActions.vue";
 import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
+import { getReflogEventBadgeStyle } from "@/composables/useColorScheme";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useRepoWriteActions } from "@/composables/useRepoWriteActions";
 import { useRepositoriesStore } from "@/stores/repositories";
@@ -229,10 +231,10 @@ onMounted(loadDetail);
                   {{ summary.remotePlatform }}
                 </span>
               </div>
-              <div class="mt-1 font-mono text-[12px] text-[var(--text-muted)] selectable">
+              <div class="gp-path-text mt-1 font-mono text-[12px] selectable">
                 {{ summary.rootPath }}
               </div>
-              <div v-if="summary.remoteUrlSanitized" class="mt-0.5 font-mono text-[11px] text-[var(--text-muted)] selectable">
+              <div v-if="summary.remoteUrlSanitized" class="gp-path-text mt-0.5 font-mono text-[11px] opacity-85 selectable">
                 {{ summary.remoteUrlSanitized }}
               </div>
             </div>
@@ -401,8 +403,13 @@ onMounted(loadDetail);
                     <span class="text-[var(--text-muted)]">{{ formatRelativeTime(b.lastCommitAt) }}</span>
                   </div>
                 </div>
-                <div class="truncate text-[11.5px] text-[var(--text-secondary)]">
-                  {{ b.lastCommitSubject || "暂无提交说明" }}
+                <div class="flex min-w-0 text-[11.5px] text-[var(--text-secondary)]">
+                  <CommitMessageText
+                    v-if="b.lastCommitSubject"
+                    :subject="b.lastCommitSubject"
+                    class="min-w-0 flex-1"
+                  />
+                  <span v-else class="text-[var(--text-muted)]">暂无提交说明</span>
                 </div>
                 <div v-if="!b.isRemote && !b.isCurrent" class="flex flex-wrap items-center gap-1.5 pt-0.5">
                   <button
@@ -470,7 +477,7 @@ onMounted(loadDetail);
                     <span class="font-medium text-[var(--text-primary)]">{{ wt.branch || (wt.isDetached ? "Detached HEAD" : "Bare") }}</span>
                     <span v-if="wt.isMain" class="rounded bg-[var(--surface-subtle)] px-1.5 text-[10px] text-[var(--text-secondary)]">主工作区</span>
                   </div>
-                  <div class="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)] selectable">{{ wt.worktreePath }}</div>
+                  <div class="gp-path-text mt-0.5 truncate font-mono text-[11px] selectable">{{ wt.worktreePath }}</div>
                 </div>
                 <QuickOpenMenu :repo-path="wt.worktreePath" />
               </div>
@@ -483,7 +490,12 @@ onMounted(loadDetail);
                 class="flex items-center justify-between gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-1.5 text-[12px]"
               >
                 <div class="flex min-w-0 flex-1 items-center gap-2">
-                  <span class="shrink-0 rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">{{ ev.eventType }}</span>
+                  <span
+                    class="shrink-0 rounded border px-1.5 py-0 font-mono text-[10px] font-medium"
+                    :style="getReflogEventBadgeStyle(ev.eventType)"
+                  >
+                    {{ ev.eventType }}
+                  </span>
                   <span class="min-w-0 flex-1 truncate text-[var(--text-primary)]">{{ ev.summary }}</span>
                 </div>
                 <span class="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">{{ formatRelativeTime(ev.occurredAt) }}</span>

@@ -105,7 +105,7 @@ onMounted(() => {
                   {{ wt.dirtyCount }} 项未提交
                 </span>
               </div>
-              <div class="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)] selectable">
+              <div class="gp-path-text mt-0.5 truncate font-mono text-[11px] selectable">
                 {{ wt.worktreePath }}
               </div>
             </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { GitCommitHorizontal } from "lucide-vue-next";
+import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import { formatClockTime } from "@/composables/useRelativeTime";
 import type { CommitItem } from "@/types/ipc";
 
@@ -68,8 +69,8 @@ const originBadge = computed(() => {
         </span>
       </div>
 
-      <div class="mt-0.5 truncate text-[12px] text-[var(--text-primary)]">
-        {{ commit.subject }}
+      <div class="mt-0.5 flex min-w-0 text-[12px] text-[var(--text-primary)]">
+        <CommitMessageText :subject="commit.subject" class="min-w-0 flex-1" />
       </div>
 
       <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">

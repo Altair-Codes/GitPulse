@@ -107,3 +107,8 @@
   border-color: var(--accent-cobalt);
   outline: none;
 }
+
+/* Semantic folder path & remote link typography */
+.gp-path-text {
+  color: var(--gp-color-path);
+}

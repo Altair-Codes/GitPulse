@@ -5,10 +5,16 @@ import { watcherApi } from "@/api/watcher";
 import { repositoriesApi } from "@/api/repositories";
 import { diagnosticsApi } from "@/api/diagnostics";
 import { initThemeWatcher, setThemeImmediate, switchThemeWithRipple } from "@/composables/useTheme";
+import {
+  applyColorSchemeToDom,
+  DEFAULT_COLOR_SCHEME,
+  mergeColorScheme,
+} from "@/composables/useColorScheme";
 import { applyCapabilitiesToDom, initVibrancyListener } from "@/composables/useVibrancy";
 import { pushToast } from "@/composables/useToast";
 import type {
   AppSettings,
+  ColorSchemeSettings,
   DiagnosticsSnapshot,
   ExternalTool,
   PlatformCapabilities,
@@ -67,6 +73,7 @@ export const useAppStore = defineStore("app", () => {
     snapshotRetentionDays: 30,
     snapshotMaxMb: 500,
     protectedBranches: ["main", "master", "master_sq", "release/*"],
+    colorScheme: { ...DEFAULT_COLOR_SCHEME },
   });
   const capabilities = ref<PlatformCapabilities>({
     os: "macos",
@@ -102,8 +109,12 @@ export const useAppStore = defineStore("app", () => {
       systemApi.listScanExclusions(),
     ]);
 
-    settings.value = loadedSettings;
-    setThemeImmediate(loadedSettings.theme);
+    settings.value = {
+      ...loadedSettings,
+      colorScheme: mergeColorScheme(loadedSettings.colorScheme),
+    };
+    setThemeImmediate(settings.value.theme);
+    applyColorSchemeToDom(settings.value.colorScheme);
     capabilities.value = caps;
     applyCapabilitiesToDom(caps);
     initVibrancyListener(() => settings.value.vibrancyMode);
@@ -122,11 +133,27 @@ export const useAppStore = defineStore("app", () => {
 
   async function updateSettings(patch: Partial<AppSettings>) {
     const updated = await systemApi.updateAppSettings(patch);
-    settings.value = updated;
+    settings.value = {
+      ...updated,
+      colorScheme: mergeColorScheme(updated.colorScheme),
+    };
     if (patch.theme) {
-      setThemeImmediate(updated.theme);
+      setThemeImmediate(settings.value.theme);
     }
-    return updated;
+    if (patch.colorScheme) {
+      applyColorSchemeToDom(settings.value.colorScheme);
+    }
+    return settings.value;
+  }
+
+  function previewColorScheme(next: ColorSchemeSettings) {
+    settings.value.colorScheme = { ...next };
+    applyColorSchemeToDom(next);
+  }
+
+  async function saveColorScheme(next: ColorSchemeSettings) {
+    previewColorScheme(next);
+    return updateSettings({ colorScheme: next });
   }
 
   async function toggleDayNightTheme(event?: MouseEvent) {
@@ -268,6 +295,8 @@ export const useAppStore = defineStore("app", () => {
     showOnboarding,
     bootstrap,
     updateSettings,
+    previewColorScheme,
+    saveColorScheme,
     toggleDayNightTheme,
     setThemeWithTransition,
     setVibrancyMode,

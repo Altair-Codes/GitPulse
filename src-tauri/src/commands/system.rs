@@ -2,8 +2,8 @@ use crate::database::Database;
 use crate::error::AppResult;
 use crate::events::EVENT_PLATFORM_CAPABILITIES;
 use crate::models::{
-    AppSettings, ExternalTool, PlatformCapabilities, ScanExclusion, ScanPath, ScanResult,
-    SuggestedScanPath,
+    AppSettings, ColorSchemeSettings, ExternalTool, PlatformCapabilities, ScanExclusion, ScanPath,
+    ScanResult, SuggestedScanPath,
 };
 use crate::platform;
 use crate::services::repository::RepositoryCoordinator;
@@ -31,6 +31,7 @@ pub struct AppSettingsPatch {
     pub preferred_ide: Option<String>,
     pub custom_cli_command: Option<String>,
     pub onboarding_completed: Option<bool>,
+    pub color_scheme: Option<ColorSchemeSettings>,
 }
 
 #[tauri::command]
@@ -155,6 +156,9 @@ pub async fn update_app_settings(
     }
     if let Some(v) = patch.onboarding_completed {
         s.onboarding_completed = v;
+    }
+    if let Some(v) = patch.color_scheme {
+        s.color_scheme = v;
     }
 
     let saved = db.save_app_settings(&s)?;

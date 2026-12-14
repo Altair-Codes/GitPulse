@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useVirtualizer } from "@tanstack/vue-virtual";
-import { ArrowDown, ArrowUp, GitBranch, Pin, Star } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, Pin, Star } from "lucide-vue-next";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
+import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import type { RepoListQuery, RepoSummary } from "@/types/ipc";
 
@@ -91,7 +92,7 @@ function shortenPath(p: string): string {
         <span v-if="sortBy === 'name'" class="text-[var(--accent-cobalt)]">A-Z</span>
       </button>
 
-      <div v-if="columns.branch" class="hidden w-[168px] shrink-0 md:block">当前分支</div>
+      <div v-if="columns.branch" class="hidden w-[256px] shrink-0 md:block">分支状态</div>
       <div v-if="columns.dirty" class="hidden w-[72px] shrink-0 text-right sm:block">工作区</div>
       <div v-if="columns.sync" class="w-[104px] shrink-0 text-right">推送/状态</div>
       <div v-if="columns.fetch" class="hidden w-[78px] shrink-0 text-right lg:block">最近 Fetch</div>
@@ -175,26 +176,28 @@ function shortenPath(p: string): string {
               </div>
               <div
                 v-if="columns.path"
-                class="truncate font-mono text-[10.5px] text-[var(--text-muted)]"
+                class="gp-path-text truncate font-mono text-[10.5px] opacity-90"
                 :title="repositories[vRow.index].rootPath"
               >
                 {{ shortenPath(repositories[vRow.index].rootPath) }}
               </div>
             </div>
 
-            <!-- Current Branch + Branch Count -->
-            <div v-if="columns.branch" class="hidden w-[168px] shrink-0 items-center gap-1.5 md:flex">
-              <span class="inline-flex min-w-0 items-center gap-1 rounded-[var(--radius-pill)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                <GitBranch class="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+            <!-- Dual Branch Capsules -->
+            <div v-if="columns.branch" class="hidden w-[256px] shrink-0 items-center gap-1 overflow-hidden md:flex">
+              <IdeaRefPillGroup
+                v-if="repositories[vRow.index].branchBadges && repositories[vRow.index].branchBadges.length > 0"
+                :refs="repositories[vRow.index].branchBadges"
+                compact
+                :max-pills="2"
+              />
+              <span
+                v-else
+                class="inline-flex min-w-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--text-secondary)]"
+              >
                 <span class="max-w-[110px] truncate">
                   {{ repositories[vRow.index].status.currentBranch || "HEAD" }}
                 </span>
-              </span>
-              <span
-                class="shrink-0 font-mono tabular-nums text-[10px] text-[var(--text-muted)]"
-                :title="`共 ${repositories[vRow.index].branchCount} 个本地分支`"
-              >
-                ({{ repositories[vRow.index].branchCount }})
               </span>
             </div>
 

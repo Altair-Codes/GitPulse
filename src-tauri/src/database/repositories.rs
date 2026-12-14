@@ -1,8 +1,8 @@
 use crate::database::Database;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    DashboardSummary, PendingOverview, RepoGroup, RepoListQuery, RepoStatus, RepoSummary,
-    RepoTag, RepoType, WorkspaceFileItem,
+    CommitRefBadge, DashboardSummary, PendingOverview, RepoGroup, RepoListQuery, RepoStatus,
+    RepoSummary, RepoTag, RepoType, WorkspaceFileItem,
 };
 use chrono::Utc;
 use rusqlite::{params, OptionalExtension, Row};
@@ -67,6 +67,87 @@ fn parse_tags_concat(raw: &str) -> Vec<RepoTag> {
         .collect()
 }
 
+fn parse_branch_badges_concat(raw: &str, status: &RepoStatus) -> Vec<CommitRefBadge> {
+    let mut rows: Vec<(bool, String, String, String, i64, i64)> = raw
+        .split('\x1e')
+        .filter(|entry| !entry.is_empty())
+        .filter_map(|entry| {
+            let parts: Vec<&str> = entry.split('\x1f').collect();
+            if parts.len() >= 6 {
+                let name = parts[0].to_string();
+                if name.is_empty() {
+                    return None;
+                }
+                let is_current = parts[1] == "1";
+                let upstream = parts[2].to_string();
+                let ahead = parts[3].parse::<i64>().unwrap_or(0);
+                let behind = parts[4].parse::<i64>().unwrap_or(0);
+                let last_commit_at = parts[5].to_string();
+                Some((is_current, last_commit_at, name, upstream, ahead, behind))
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    // Sort: current branch first, then most recently committed branch, then name ascending
+    rows.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+
+    let mut out = Vec::new();
+    for (is_current, _ts, name, upstream, ahead, behind) in rows.into_iter().take(4) {
+        out.push(CommitRefBadge {
+            name: name.clone(),
+            short_name: name.clone(),
+            kind: if is_current { "head" } else { "local" }.to_string(),
+            is_current,
+        });
+        if !upstream.is_empty() && ahead == 0 && behind == 0 {
+            let short = upstream
+                .split_once('/')
+                .map(|(_, rest)| rest.to_string())
+                .unwrap_or_else(|| upstream.clone());
+            out.push(CommitRefBadge {
+                name: upstream,
+                short_name: short,
+                kind: "remote".to_string(),
+                is_current: false,
+            });
+        }
+    }
+
+    // Fallback when branches table has not yet been populated for a repo
+    if out.is_empty() {
+        if let Some(cur) = status.current_branch.as_deref().filter(|s| !s.is_empty()) {
+            out.push(CommitRefBadge {
+                name: cur.to_string(),
+                short_name: cur.to_string(),
+                kind: "head".to_string(),
+                is_current: true,
+            });
+            if let Some(up) = status.upstream_branch.as_deref().filter(|s| !s.is_empty()) {
+                if status.ahead_count == 0 && status.behind_count == 0 {
+                    let short = up
+                        .split_once('/')
+                        .map(|(_, rest)| rest.to_string())
+                        .unwrap_or_else(|| up.to_string());
+                    out.push(CommitRefBadge {
+                        name: up.to_string(),
+                        short_name: short,
+                        kind: "remote".to_string(),
+                        is_current: false,
+                    });
+                }
+            }
+        }
+    }
+
+    out
+}
+
 fn map_repo_summary(row: &Row<'_>) -> rusqlite::Result<RepoSummary> {
     let repo_id: String = row.get(0)?;
     let repo_type_str: String = row.get(5)?;
@@ -99,6 +180,8 @@ fn map_repo_summary(row: &Row<'_>) -> rusqlite::Result<RepoSummary> {
 
     let tags_raw: String = row.get(42)?;
     let custom_name: Option<String> = row.get(43)?;
+    let branches_raw: String = row.get(44)?;
+    let branch_badges = parse_branch_badges_concat(&branches_raw, &status);
 
     Ok(RepoSummary {
         id: repo_id,
@@ -126,6 +209,7 @@ fn map_repo_summary(row: &Row<'_>) -> rusqlite::Result<RepoSummary> {
         worktree_count: row.get(38)?,
         branch_count: row.get(39)?,
         tags: parse_tags_concat(&tags_raw),
+        branch_badges,
         status,
     })
 }
@@ -154,7 +238,15 @@ SELECT
     JOIN tags t ON t.id = rt.tag_id
     WHERE rt.repository_id = r.id
   ), ''),
-  r.custom_name
+  r.custom_name,
+  COALESCE((
+    SELECT GROUP_CONCAT(
+      b.name || char(31) || b.is_current || char(31) || COALESCE(b.upstream, '') || char(31) || b.ahead || char(31) || b.behind || char(31) || COALESCE(b.last_commit_at, ''),
+      char(30)
+    )
+    FROM branches b
+    WHERE b.repository_id = r.id AND b.is_remote = 0
+  ), '')
 FROM repositories r
 LEFT JOIN repository_groups g ON r.group_id = g.id
 LEFT JOIN repository_status s ON r.id = s.repository_id

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { DEFAULT_COLOR_SCHEME } from "@/composables/useColorScheme";
 import type {
   AppSettings,
   BranchItem,
@@ -87,6 +88,11 @@ const MOCK_REPOS: RepoSummary[] = [
     worktreeCount: 2,
     branchCount: 5,
     tags: [{ id: "tag-1", name: "TypeScript", color: "cobalt", source: "auto" }],
+    branchBadges: [
+      { name: "main", shortName: "main", kind: "head", isCurrent: true },
+      { name: "develop", shortName: "develop", kind: "local", isCurrent: false },
+      { name: "origin/develop", shortName: "develop", kind: "remote", isCurrent: false },
+    ],
     status: {
       repositoryId: "repo-ivory",
       currentBranch: "main",
@@ -136,6 +142,12 @@ const MOCK_REPOS: RepoSummary[] = [
     worktreeCount: 1,
     branchCount: 3,
     tags: [{ id: "tag-2", name: "Node.js", color: "cobalt", source: "auto" }],
+    branchBadges: [
+      { name: "develop", shortName: "develop", kind: "head", isCurrent: true },
+      { name: "origin/develop", shortName: "develop", kind: "remote", isCurrent: false },
+      { name: "main", shortName: "main", kind: "local", isCurrent: false },
+      { name: "origin/main", shortName: "main", kind: "remote", isCurrent: false },
+    ],
     status: {
       repositoryId: "repo-homemeal",
       currentBranch: "develop",
@@ -189,6 +201,9 @@ const MOCK_REPOS: RepoSummary[] = [
     worktreeCount: 1,
     branchCount: 4,
     tags: [{ id: "tag-3", name: "Java", color: "amber", source: "auto" }],
+    branchBadges: [
+      { name: "feature/report", shortName: "feature/report", kind: "head", isCurrent: true },
+    ],
     status: {
       repositoryId: "repo-erp",
       currentBranch: "feature/report",
@@ -238,6 +253,9 @@ const MOCK_REPOS: RepoSummary[] = [
     worktreeCount: 2,
     branchCount: 2,
     tags: [{ id: "tag-4", name: "Tauri", color: "pulse", source: "auto" }],
+    branchBadges: [
+      { name: "codex/watcher-tuning", shortName: "codex/watcher-tuning", kind: "head", isCurrent: true },
+    ],
     status: {
       repositoryId: "repo-gitpulse-wt",
       currentBranch: "codex/watcher-tuning",
@@ -284,6 +302,7 @@ let mockSettings: AppSettings = {
   snapshotRetentionDays: 30,
   snapshotMaxMb: 500,
   protectedBranches: ["main", "master", "master_sq", "release/*"],
+  colorScheme: { ...DEFAULT_COLOR_SCHEME },
 };
 
 export const browserMock = {

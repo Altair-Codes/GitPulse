@@ -24,6 +24,7 @@ import { commitsApi } from "@/api/commits";
 import { gitWriteApi } from "@/api/gitWrite";
 import { repositoriesApi } from "@/api/repositories";
 import { visualGitApi } from "@/api/visualGit";
+import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import ConflictMergeModal from "@/components/diff/ConflictMergeModal.vue";
 import UnifiedSplitDiffViewer from "@/components/diff/UnifiedSplitDiffViewer.vue";
@@ -1096,8 +1097,13 @@ onUnmounted(() => {
                     {{ b.agentHint }}
                   </span>
                 </div>
-                <div class="mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]">
-                  {{ b.lastCommitSubject || "暂无提交说明" }}
+                <div class="mt-0.5 flex min-w-0 text-[11.5px] text-[var(--text-muted)]">
+                  <CommitMessageText
+                    v-if="b.lastCommitSubject"
+                    :subject="b.lastCommitSubject"
+                    class="min-w-0 flex-1 text-[var(--text-secondary)]"
+                  />
+                  <span v-else>暂无提交说明</span>
                 </div>
               </div>
 
