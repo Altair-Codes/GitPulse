@@ -42,6 +42,7 @@ const opLabels: Record<string, string> = {
   stash_drop: "丢弃暂存记录",
   clean_untracked: "安全清理未跟踪",
   pull: "拉取更新",
+  sync: "一键同步",
   push: "推送代码",
   push_force: "强制推送",
   abort_operation: "中止操作",

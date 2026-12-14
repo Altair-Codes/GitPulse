@@ -1,5 +1,6 @@
 use crate::database::Database;
 use crate::events::{NavigatePayload, EVENT_NAVIGATE};
+use crate::services::batch::BatchService;
 use crate::services::repository::RepositoryCoordinator;
 use crate::services::watcher::WatcherEngine;
 use tauri::image::Image;
@@ -14,6 +15,7 @@ pub fn build_tray(
     db: &Database,
     coordinator: RepositoryCoordinator,
     watcher: WatcherEngine,
+    batch: BatchService,
 ) -> tauri::Result<()> {
     let menu = create_tray_menu(app, db, false)?;
 
@@ -52,6 +54,13 @@ pub fn build_tray(
                     tauri::async_runtime::spawn(async move {
                         let _ = coord.scan_all(None, Some(&h)).await;
                         let _ = w.rebuild_watches(Some(&h)).await;
+                    });
+                }
+                "tray-sync-all" => {
+                    let b = batch.clone();
+                    let h = app_handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = b.sync_all_repositories(None, false, Some(4), Some(&h)).await;
                     });
                 }
                 "tray-toggle-watch" => {
@@ -156,6 +165,7 @@ fn create_tray_menu(app: &AppHandle, db: &Database, paused: bool) -> tauri::Resu
     let sep1 = PredefinedMenuItem::separator(app)?;
     let item_open = MenuItem::with_id(app, "tray-open", "打开主界面", true, None::<&str>)?;
     let item_rescan = MenuItem::with_id(app, "tray-rescan", "重新扫描仓库", true, None::<&str>)?;
+    let item_sync_all = MenuItem::with_id(app, "tray-sync-all", "一键同步所有仓库", true, None::<&str>)?;
     let item_toggle = MenuItem::with_id(
         app,
         "tray-toggle-watch",
@@ -177,6 +187,7 @@ fn create_tray_menu(app: &AppHandle, db: &Database, paused: bool) -> tauri::Resu
             &sep1,
             &item_open,
             &item_rescan,
+            &item_sync_all,
             &item_toggle,
             &item_settings,
             &sep2,

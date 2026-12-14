@@ -49,6 +49,10 @@
 - `toggle_scan_exclusion(id: string, enabled: boolean) -> void`
 - `complete_onboarding(selectedPaths: string[]) -> ScanResult`
 
+### 一键同步与批量同步
+- `git_sync_repository(repositoryId: string, rebase?: boolean) -> GitSyncResult`
+- `sync_all_repositories(repositoryIds?: string[] | null, pullRebase?: boolean, maxConcurrency?: number) -> BatchJobSummary`
+
 ## 2. Events（Rust -> Frontend）
 
 - `gitpulse://scan-progress` -> `{ phase: string, scannedDirs: number, foundRepos: number, currentPath: string }`
@@ -57,3 +61,4 @@
 - `gitpulse://watcher-state` -> `WatcherStatus`
 - `gitpulse://platform-capabilities` -> `PlatformCapabilities`
 - `gitpulse://navigate` -> `{ route: string }`（托盘菜单触发页面跳转）
+- `gitpulse://batch-progress` -> `BatchProgressPayload`（批量操作及全局一键同步实时进度）

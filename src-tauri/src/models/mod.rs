@@ -926,6 +926,23 @@ pub struct OperationResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GitSyncResult {
+    pub repository_id: String,
+    pub status: String, // "pulled" | "up_to_date" | "fetched_only" | "skipped"
+    pub fetched: bool,
+    pub pulled: bool,
+    pub pulled_commits: i64,
+    pub ahead_count: i64,
+    pub behind_count: i64,
+    pub message: String,
+    pub before_head: Option<String>,
+    pub after_head: Option<String>,
+    pub snapshot_id: Option<String>,
+    pub history_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StashItem {
     pub index: usize,
     pub reference: String,
@@ -1067,7 +1084,7 @@ pub struct GitTagItem {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchOperationParams {
-    pub operation_type: String, // fetch | pull | push | switch_branch | create_branch | snapshot | health_check
+    pub operation_type: String, // fetch | pull | sync | push | switch_branch | create_branch | snapshot | health_check
     pub repository_ids: Vec<String>,
     pub branch_name: Option<String>,
     pub start_point: Option<String>,

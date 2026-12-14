@@ -1,5 +1,5 @@
 import { invokeCommand } from "@/api/client";
-import type { OperationResult, StashItem } from "@/types/ipc";
+import type { GitSyncResult, OperationResult, StashItem } from "@/types/ipc";
 
 export const gitWriteApi = {
   stageFiles: (repositoryId: string, paths: string[], all = false) =>
@@ -113,6 +113,26 @@ export const gitWriteApi = {
 
   pull: (repositoryId: string, rebase = false) =>
     invokeCommand<OperationResult>("git_pull", { repositoryId, rebase }),
+
+  syncRepository: (repositoryId: string, rebase = false) =>
+    invokeCommand<GitSyncResult>(
+      "git_sync_repository",
+      { repositoryId, rebase },
+      () => ({
+        repositoryId,
+        status: "up_to_date",
+        fetched: true,
+        pulled: false,
+        pulledCommits: 0,
+        aheadCount: 0,
+        behindCount: 0,
+        message: "已是最新（预览模式）",
+        beforeHead: null,
+        afterHead: null,
+        snapshotId: null,
+        historyId: `mock-sync-${Date.now()}`,
+      })
+    ),
 
   push: (params: {
     repositoryId: string;

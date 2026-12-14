@@ -4,7 +4,11 @@ use crate::database::safety::InsertOperationHistoryInput;
 use crate::database::Database;
 use crate::error::{AppError, AppResult};
 use crate::events::EVENT_SAFETY_CHANGED;
-use crate::models::{GitTagItem, GlobalStashItem, OperationResult, RepoListQuery, RepoSummary, StashItem};
+use crate::models::{
+    GitSyncResult, GitTagItem, GlobalStashItem, OperationResult, RepoListQuery, RepoSummary,
+    RepoType, StashItem,
+};
+use crate::services::git::parser::parse_status_porcelain_v2;
 use crate::services::git::{
     matches_protected_branch, run_git_raw, run_git_write_raw, validate_commit_hash,
     validate_ref_name, validate_relative_path,
@@ -1139,6 +1143,453 @@ impl GitWriteEngine {
         .await
     }
 
+    fn record_sync_history(
+        &self,
+        repo_id: &str,
+        history_id: &str,
+        args_summary: &str,
+        before_branch: Option<String>,
+        before_head: Option<String>,
+        after_branch: Option<String>,
+        after_head: Option<String>,
+        snapshot_id: Option<String>,
+        status: &str,
+        error_message: Option<String>,
+        duration_ms: i64,
+        app: Option<&AppHandle>,
+    ) {
+        let _ = self.db.insert_operation_history(&InsertOperationHistoryInput {
+            id: history_id.to_string(),
+            repository_id: repo_id.to_string(),
+            operation_type: "sync".to_string(),
+            args_summary: args_summary.to_string(),
+            before_branch,
+            before_head,
+            after_branch,
+            after_head,
+            snapshot_id,
+            status: status.to_string(),
+            error_message,
+            duration_ms,
+            created_at: Utc::now().to_rfc3339(),
+        });
+        if let Some(handle) = app {
+            let _ = handle.emit(EVENT_SAFETY_CHANGED, repo_id);
+        }
+    }
+
+    /// One-click sync: non-interactive fetch from remote, then safely update local branch
+    /// (`merge --ff-only` when clean behind, or snapshot + `merge --no-edit` / `rebase` when diverged).
+    pub async fn sync_repository(
+        &self,
+        repo_id: &str,
+        rebase: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<GitSyncResult> {
+        let repo = self.db.get_repository_summary(repo_id)?;
+        let root = PathBuf::from(&repo.root_path);
+        if !root.exists() {
+            return Err(AppError::NotFound(format!(
+                "仓库目录不存在: {}",
+                repo.root_path
+            )));
+        }
+        if !repo.is_accessible {
+            return Err(AppError::SafetyGuard(
+                repo.access_error
+                    .clone()
+                    .unwrap_or_else(|| "仓库访问受限，无法执行同步".to_string()),
+            ));
+        }
+
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let started = Instant::now();
+        let history_id = Uuid::new_v4().to_string();
+        let before_branch = live_branch(&root).await;
+        let before_head = live_head(&root).await;
+        let args_summary = if rebase {
+            "git fetch --prune && git sync --rebase"
+        } else {
+            "git fetch --prune && git sync"
+        };
+
+        // Check configured remotes directly via git so non-origin remotes also work
+        let remotes_out = run_git_raw(&root, &["remote"], 8).await?;
+        let remotes: Vec<String> = if remotes_out.status_code == 0 {
+            remotes_out
+                .stdout_lossy()
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        if remotes.is_empty() {
+            return Ok(GitSyncResult {
+                repository_id: repo.id.clone(),
+                status: "skipped".to_string(),
+                fetched: false,
+                pulled: false,
+                pulled_commits: 0,
+                ahead_count: repo.status.ahead_count,
+                behind_count: repo.status.behind_count,
+                message: "未配置远程仓库，跳过同步".to_string(),
+                before_head: before_head.clone(),
+                after_head: before_head,
+                snapshot_id: None,
+                history_id,
+            });
+        }
+
+        // Step A: Non-interactive fetch
+        let has_upstream_ref = run_git_raw(
+            &root,
+            &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+            5,
+        )
+        .await
+        .map(|o| o.status_code == 0)
+        .unwrap_or(false);
+
+        let fetch_args: Vec<&str> = if remotes.len() == 1 {
+            vec!["fetch", remotes[0].as_str(), "--prune", "--no-tags"]
+        } else if has_upstream_ref {
+            vec!["fetch", "--prune", "--no-tags"]
+        } else if remotes.iter().any(|r| r == "origin") {
+            vec!["fetch", "origin", "--prune", "--no-tags"]
+        } else {
+            vec!["fetch", "--all", "--prune", "--no-tags"]
+        };
+
+        let fetch_out = run_git_write_raw(&root, &fetch_args, &[], 30).await?;
+        if fetch_out.status_code != 0 {
+            let err_msg = if fetch_out.stderr.is_empty() {
+                let stdout = fetch_out.stdout_lossy();
+                if stdout.trim().is_empty() {
+                    "远端同步失败（可能需要配置凭证或网络不可达）".to_string()
+                } else {
+                    stdout
+                }
+            } else {
+                fetch_out.stderr
+            };
+            self.record_sync_history(
+                &repo.id,
+                &history_id,
+                args_summary,
+                before_branch,
+                before_head,
+                None,
+                None,
+                None,
+                "failed",
+                Some(err_msg.clone()),
+                started.elapsed().as_millis() as i64,
+                app,
+            );
+            return Err(AppError::Git(err_msg));
+        }
+
+        // Step B: Bare repositories only refresh remote refs
+        if matches!(repo.repo_type, RepoType::Bare) {
+            let _ = self
+                .coordinator
+                .sync_repository_path(&root, Some(repo.repo_type.clone()), app, "sync", false)
+                .await;
+            let after_head = live_head(&root).await;
+            let msg = "已同步远端引用（Bare 仓库无需工作区拉取）".to_string();
+            self.record_sync_history(
+                &repo.id,
+                &history_id,
+                args_summary,
+                before_branch.clone(),
+                before_head.clone(),
+                before_branch,
+                after_head.clone(),
+                None,
+                "success",
+                None,
+                started.elapsed().as_millis() as i64,
+                app,
+            );
+            return Ok(GitSyncResult {
+                repository_id: repo.id.clone(),
+                status: "up_to_date".to_string(),
+                fetched: true,
+                pulled: false,
+                pulled_commits: 0,
+                ahead_count: 0,
+                behind_count: 0,
+                message: msg,
+                before_head,
+                after_head,
+                snapshot_id: None,
+                history_id,
+            });
+        }
+
+        // Step C: Inspect post-fetch live workspace & tracking status
+        let status_out = run_git_raw(
+            &root,
+            &["--no-optional-locks", "status", "--porcelain=v2", "--branch", "-z"],
+            10,
+        )
+        .await?;
+        let st = if status_out.status_code == 0 {
+            parse_status_porcelain_v2(&status_out.stdout)
+        } else {
+            let _ = self
+                .coordinator
+                .sync_repository_path(&root, Some(repo.repo_type.clone()), app, "sync", false)
+                .await;
+            let after_head = live_head(&root).await;
+            let msg = "已同步远端引用，当前无法读取分支状态".to_string();
+            self.record_sync_history(
+                &repo.id,
+                &history_id,
+                args_summary,
+                before_branch.clone(),
+                before_head.clone(),
+                before_branch,
+                after_head.clone(),
+                None,
+                "success",
+                None,
+                started.elapsed().as_millis() as i64,
+                app,
+            );
+            return Ok(GitSyncResult {
+                repository_id: repo.id.clone(),
+                status: "fetched_only".to_string(),
+                fetched: true,
+                pulled: false,
+                pulled_commits: 0,
+                ahead_count: 0,
+                behind_count: 0,
+                message: msg,
+                before_head,
+                after_head,
+                snapshot_id: None,
+                history_id,
+            });
+        };
+
+        let dirty =
+            st.staged_count + st.unstaged_count + st.untracked_count + st.conflicted_count;
+        let git_dir = PathBuf::from(&repo.git_dir);
+
+        // Helper closure-like decision for non-pullable states after successful fetch
+        let fetched_only_reason: Option<(&str, String)> =
+            if st.conflicted_count > 0 {
+                Some((
+                    "fetched_only",
+                    format!(
+                        "已同步远端引用，但存在 {} 个未解决冲突文件，已跳过本地拉取",
+                        st.conflicted_count
+                    ),
+                ))
+            } else if let Some(in_prog) = has_in_progress_git_op(&git_dir) {
+                Some((
+                    "fetched_only",
+                    format!("已同步远端引用，存在未完成的 {in_prog}，已跳过本地拉取"),
+                ))
+            } else if st.is_detached || st.current_branch.is_none() {
+                Some((
+                    "fetched_only",
+                    "已同步远端引用，当前处于游离头指针 (Detached HEAD)，跳过本地拉取".to_string(),
+                ))
+            } else if st.upstream_branch.is_none() {
+                Some((
+                    "fetched_only",
+                    "已同步远端引用，当前分支未设置上游跟踪分支，跳过本地拉取".to_string(),
+                ))
+            } else {
+                let upstream_exists =
+                    run_git_raw(&root, &["rev-parse", "--verify", "--quiet", "@{u}"], 5)
+                        .await
+                        .map(|o| o.status_code == 0)
+                        .unwrap_or(false);
+                if !upstream_exists {
+                    Some((
+                        "fetched_only",
+                        "已同步远端引用，关联的上游分支已在远端删除，跳过本地拉取".to_string(),
+                    ))
+                } else if st.behind_count == 0 {
+                    let msg = if dirty > 0 {
+                        format!(
+                            "已同步远端，当前分支已是最新（工作区有 {} 项未提交修改）",
+                            dirty
+                        )
+                    } else if st.ahead_count > 0 {
+                        format!("远端已是最新（本地领先 {} 条待推送提交）", st.ahead_count)
+                    } else {
+                        "已是最新（已同步远端，无新增提交）".to_string()
+                    };
+                    Some(("up_to_date", msg))
+                } else if dirty > 0 {
+                    Some((
+                        "fetched_only",
+                        format!(
+                            "已拉取远端引用（落后 {} 条提交），因工作区有 {} 项未提交修改，已跳过自动合并以防覆盖",
+                            st.behind_count, dirty
+                        ),
+                    ))
+                } else {
+                    None
+                }
+            };
+
+        if let Some((status_tag, msg)) = fetched_only_reason {
+            let _ = self
+                .coordinator
+                .sync_repository_path(&root, Some(repo.repo_type.clone()), app, "sync", false)
+                .await;
+            let after_branch = live_branch(&root).await;
+            let after_head = live_head(&root).await;
+            self.record_sync_history(
+                &repo.id,
+                &history_id,
+                args_summary,
+                before_branch,
+                before_head.clone(),
+                after_branch,
+                after_head.clone(),
+                None,
+                "success",
+                None,
+                started.elapsed().as_millis() as i64,
+                app,
+            );
+            return Ok(GitSyncResult {
+                repository_id: repo.id.clone(),
+                status: status_tag.to_string(),
+                fetched: true,
+                pulled: false,
+                pulled_commits: 0,
+                ahead_count: st.ahead_count,
+                behind_count: st.behind_count,
+                message: msg,
+                before_head,
+                after_head,
+                snapshot_id: None,
+                history_id,
+            });
+        }
+
+        // Step D: Clean workspace and behind > 0 -> fast-forward or diverged merge/rebase
+        let cur_branch = st.current_branch.clone().unwrap_or_else(|| "HEAD".to_string());
+        let behind = st.behind_count;
+        let snapshot_id = if st.ahead_count > 0 {
+            self.snapshots
+                .create_snapshot_locked(
+                    &repo,
+                    "sync",
+                    &format!("一键同步分叉合并前快照 ({cur_branch})"),
+                )
+                .await
+                .ok()
+                .map(|s| s.id)
+        } else {
+            None
+        };
+
+        let update_args: Vec<&str> = if st.ahead_count == 0 {
+            vec!["merge", "--ff-only", "@{u}"]
+        } else if rebase {
+            vec!["rebase", "@{u}"]
+        } else {
+            vec!["merge", "--no-edit", "@{u}"]
+        };
+
+        let update_out = run_git_write_raw(&root, &update_args, &[], 45).await?;
+        if update_out.status_code != 0 {
+            let _ = self
+                .coordinator
+                .sync_repository_path(&root, Some(repo.repo_type.clone()), app, "sync", false)
+                .await;
+            let detail = if update_out.stderr.is_empty() {
+                update_out.stdout_lossy()
+            } else {
+                update_out.stderr
+            };
+            let err_msg = format!(
+                "拉取同步失败（可能存在冲突，可在冲突中心处理或通过快照恢复）: {detail}"
+            );
+            let after_branch = live_branch(&root).await;
+            let after_head = live_head(&root).await;
+            self.record_sync_history(
+                &repo.id,
+                &history_id,
+                args_summary,
+                before_branch,
+                before_head,
+                after_branch,
+                after_head,
+                snapshot_id,
+                "failed",
+                Some(err_msg.clone()),
+                started.elapsed().as_millis() as i64,
+                app,
+            );
+            return Err(AppError::Git(err_msg));
+        }
+
+        let _ = self
+            .coordinator
+            .sync_repository_path(&root, Some(repo.repo_type.clone()), app, "sync", false)
+            .await;
+
+        let after_branch = live_branch(&root).await;
+        let after_head = live_head(&root).await;
+        let post_status = run_git_raw(
+            &root,
+            &["--no-optional-locks", "status", "--porcelain=v2", "--branch", "-z"],
+            8,
+        )
+        .await
+        .ok()
+        .filter(|o| o.status_code == 0)
+        .map(|o| parse_status_porcelain_v2(&o.stdout));
+        let after_ahead = post_status.as_ref().map(|s| s.ahead_count).unwrap_or(0);
+        let after_behind = post_status.as_ref().map(|s| s.behind_count).unwrap_or(0);
+
+        let msg = format!("已同步远端并拉取 {behind} 条新提交至「{cur_branch}」");
+        self.record_sync_history(
+            &repo.id,
+            &history_id,
+            args_summary,
+            before_branch,
+            before_head.clone(),
+            after_branch,
+            after_head.clone(),
+            snapshot_id.clone(),
+            "success",
+            None,
+            started.elapsed().as_millis() as i64,
+            app,
+        );
+
+        Ok(GitSyncResult {
+            repository_id: repo.id.clone(),
+            status: "pulled".to_string(),
+            fetched: true,
+            pulled: true,
+            pulled_commits: behind,
+            ahead_count: after_ahead,
+            behind_count: after_behind,
+            message: msg,
+            before_head,
+            after_head,
+            snapshot_id,
+            history_id,
+        })
+    }
+
     pub async fn push(
         &self,
         repo_id: &str,
@@ -1676,6 +2127,21 @@ fn extract_stash_branch(msg: &str) -> Option<String> {
         return rest.split(':').next().map(|s| s.trim().to_string());
     }
     None
+}
+
+fn has_in_progress_git_op(git_dir: &Path) -> Option<&'static str> {
+    if git_dir.join("MERGE_HEAD").exists() {
+        Some("合并 (Merge)")
+    } else if git_dir.join("REBASE_HEAD").exists()
+        || git_dir.join("rebase-merge").exists()
+        || git_dir.join("rebase-apply").exists()
+    {
+        Some("变基 (Rebase)")
+    } else if git_dir.join("CHERRY_PICK_HEAD").exists() {
+        Some("提取 (Cherry-pick)")
+    } else {
+        None
+    }
 }
 
 async fn live_branch(root: &Path) -> Option<String> {

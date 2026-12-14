@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import {
   Camera,
   Check,
+  Download,
   Edit3,
   ExternalLink,
   Folder,
@@ -108,6 +109,13 @@ async function quickSnapshot() {
   const r = props.repo;
   emit("close");
   await safetyStore.createManualSnapshot(r.id, `右键快速快照 (${r.status.currentBranch || "HEAD"})`);
+}
+
+async function quickSync() {
+  if (!props.repo) return;
+  const id = props.repo.id;
+  emit("close");
+  await repoStore.syncSingleRepo(id);
 }
 
 async function openFolder() {
@@ -289,6 +297,14 @@ onUnmounted(() => window.removeEventListener("keydown", onKeyDown));
 
           <!-- Quick Navigation & Operations -->
           <div class="space-y-0.5 border-t border-[var(--border-subtle)]/70 pt-2">
+            <button
+              type="button"
+              class="flex w-full items-center gap-2 rounded-[var(--radius-item)] px-2 py-1.5 text-left font-medium text-[var(--accent-pulse)] hover:bg-[var(--surface-hover)]"
+              @click="quickSync"
+            >
+              <Download class="h-3.5 w-3.5" />
+              <span>一键同步（拉取远端提交）</span>
+            </button>
             <button
               type="button"
               class="flex w-full items-center gap-2 rounded-[var(--radius-item)] px-2 py-1.5 text-left text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"

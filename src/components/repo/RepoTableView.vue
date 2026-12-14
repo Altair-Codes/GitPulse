@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useVirtualizer } from "@tanstack/vue-virtual";
-import { ArrowDown, ArrowUp, Pin, Star } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, Download, Pin, RefreshCw, Star } from "lucide-vue-next";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
+import { useRepositoriesStore } from "@/stores/repositories";
 import type { RepoListQuery, RepoSummary } from "@/types/ipc";
+
+const repoStore = useRepositoriesStore();
 
 export interface TableColumnsConfig {
   path: boolean;
@@ -107,7 +110,7 @@ function shortenPath(p: string): string {
         <span v-if="sortBy !== 'name'" class="text-[var(--accent-cobalt)]">↓</span>
       </button>
 
-      <div class="w-[74px] shrink-0 text-right">操作</div>
+      <div class="w-[100px] shrink-0 text-right">操作</div>
     </div>
 
     <!-- Virtualized Rows -->
@@ -247,7 +250,21 @@ function shortenPath(p: string): string {
             </div>
 
             <!-- Actions -->
-            <div class="flex w-[74px] shrink-0 items-center justify-end gap-1" @click.stop>
+            <div class="flex w-[100px] shrink-0 items-center justify-end gap-1" @click.stop>
+              <button
+                type="button"
+                class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--accent-pulse)] disabled:opacity-50"
+                :disabled="repoStore.isRepoSyncing(repositories[vRow.index].id)"
+                title="一键同步：拉取远端提交到本地"
+                aria-label="一键同步"
+                @click="repoStore.syncSingleRepo(repositories[vRow.index].id)"
+              >
+                <RefreshCw
+                  v-if="repoStore.isRepoSyncing(repositories[vRow.index].id)"
+                  class="h-3.5 w-3.5 animate-spin text-[var(--accent-pulse)]"
+                />
+                <Download v-else class="h-3.5 w-3.5" />
+              </button>
               <button
                 type="button"
                 class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--accent-amber)]"

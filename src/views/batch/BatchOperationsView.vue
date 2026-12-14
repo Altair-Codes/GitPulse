@@ -168,6 +168,8 @@ function opLabel(op: string): string {
       return "批量同步远端 (Fetch)";
     case "pull":
       return "批量拉取更新 (Pull)";
+    case "sync":
+      return "一键同步 (Fetch + Pull)";
     case "push":
       return "批量推送代码 (Push)";
     case "switch_branch":
@@ -296,6 +298,14 @@ onMounted(async () => {
             <option :value="6">6 线程</option>
           </select>
         </label>
+        <button
+          type="button"
+          class="gp-pressable inline-flex h-7 items-center gap-1 rounded-[var(--radius-item)] border border-[var(--accent-pulse)]/35 bg-[var(--accent-pulse-bg)]/55 px-2.5 text-[11.5px] font-medium text-[var(--accent-pulse)] hover:bg-[var(--accent-pulse-bg)] disabled:opacity-45"
+          :disabled="batchStore.running || batchStore.previewing"
+          @click="batchStore.oneClickSyncAll({ maxConcurrency, openPanel: false })"
+        >
+          <Download class="h-3.5 w-3.5" /> 一键同步全部
+        </button>
         <button
           type="button"
           class="gp-pressable inline-flex h-7 items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
@@ -555,6 +565,14 @@ onMounted(async () => {
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            class="gp-pressable inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--accent-pulse)]/40 bg-[var(--accent-pulse-bg)]/55 px-3 text-[12px] font-medium text-[var(--accent-pulse)] hover:bg-[var(--accent-pulse-bg)] disabled:opacity-45"
+            :disabled="batchStore.selectedIds.length === 0 || batchStore.running || batchStore.previewing"
+            @click="startSimplePreview('sync')"
+          >
+            <Download class="h-3.5 w-3.5" /> 一键同步
+          </button>
           <button
             type="button"
             class="gp-pressable inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-45"

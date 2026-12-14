@@ -602,6 +602,21 @@ export interface OperationResult {
   historyId: string;
 }
 
+export interface GitSyncResult {
+  repositoryId: string;
+  status: "pulled" | "up_to_date" | "fetched_only" | "skipped" | string;
+  fetched: boolean;
+  pulled: boolean;
+  pulledCommits: number;
+  aheadCount: number;
+  behindCount: number;
+  message: string;
+  beforeHead: string | null;
+  afterHead: string | null;
+  snapshotId: string | null;
+  historyId: string;
+}
+
 export interface StashItem {
   index: number;
   reference: string;
@@ -721,6 +736,7 @@ export interface GitTagItem {
 export type BatchOperationType =
   | "fetch"
   | "pull"
+  | "sync"
   | "push"
   | "switch_branch"
   | "create_branch"

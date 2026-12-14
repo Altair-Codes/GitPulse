@@ -1,11 +1,15 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import { gitWriteApi } from "@/api/gitWrite";
 import { repositoriesApi } from "@/api/repositories";
 import { classificationApi } from "@/api/classification";
 import { watcherApi } from "@/api/watcher";
 import { pushToast } from "@/composables/useToast";
+import { useSafetyStore } from "@/stores/safety";
+import { useTimelineStore } from "@/stores/timeline";
 import type {
   DashboardSummary,
+  GitSyncResult,
   PendingOverview,
   RepoDetail,
   RepoGroup,
@@ -44,6 +48,11 @@ export const useRepositoriesStore = defineStore("repositories", () => {
   const loadingList = ref(false);
   const loadingDetail = ref(false);
   const fetchingRemote = ref(false);
+  const syncingRepoIds = ref<Record<string, boolean>>({});
+
+  function isRepoSyncing(repoId: string): boolean {
+    return Boolean(syncingRepoIds.value[repoId]);
+  }
 
   const activeQuery = ref<RepoListQuery>({
     search: "",
@@ -202,6 +211,39 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     }
   }
 
+  async function syncSingleRepo(repoId: string, rebase = false): Promise<GitSyncResult | null> {
+    if (syncingRepoIds.value[repoId]) return null;
+    syncingRepoIds.value = { ...syncingRepoIds.value, [repoId]: true };
+    const safetyStore = useSafetyStore();
+    const timelineStore = useTimelineStore();
+    try {
+      const res = await gitWriteApi.syncRepository(repoId, rebase);
+      await Promise.all([
+        refreshSingleRepo(repoId).catch(() => {}),
+        safetyStore.loadOverview().catch(() => {}),
+        timelineStore.loadCommits(true).catch(() => {}),
+      ]);
+
+      if (res.status === "pulled") {
+        pushToast("一键同步完成", "success", res.message);
+      } else if (res.status === "up_to_date") {
+        pushToast("仓库已是最新", "success", res.message);
+      } else if (res.status === "fetched_only") {
+        pushToast("已同步远端引用", "info", res.message);
+      } else {
+        pushToast("已跳过同步", "warning", res.message);
+      }
+      return res;
+    } catch (err) {
+      pushToast("一键同步失败", "error", String(err));
+      return null;
+    } finally {
+      const next = { ...syncingRepoIds.value };
+      delete next[repoId];
+      syncingRepoIds.value = next;
+    }
+  }
+
   async function addTagToRepo(repoId: string, name: string, color = "cobalt") {
     const updated = await classificationApi.addRepositoryTag(repoId, name, color);
     if (selectedDetail.value?.summary.id === repoId) {
@@ -238,6 +280,8 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     loadingList,
     loadingDetail,
     fetchingRemote,
+    syncingRepoIds,
+    isRepoSyncing,
     activeQuery,
     loadDashboard,
     loadGroups,
@@ -250,6 +294,7 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     manualFetchSelectedRepo,
     refreshSingleRepo,
     fetchSingleRepo,
+    syncSingleRepo,
     addTagToRepo,
     removeTagFromRepo,
     setDrawerWidth,

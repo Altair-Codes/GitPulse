@@ -11,6 +11,7 @@ import {
   Activity,
   Archive,
   BarChart3,
+  Download,
   FolderGit2,
   GitBranch,
   History,
@@ -24,11 +25,13 @@ import {
 } from "lucide-vue-next";
 import { useCommandPalette } from "@/composables/useCommandPalette";
 import { useAppStore } from "@/stores/app";
+import { useBatchStore } from "@/stores/batch";
 import { useRepositoriesStore } from "@/stores/repositories";
 
 const router = useRouter();
 const { isOpen, closeCommandPalette } = useCommandPalette();
 const appStore = useAppStore();
+const batchStore = useBatchStore();
 const repoStore = useRepositoriesStore();
 
 const query = ref("");
@@ -58,6 +61,16 @@ const entries = computed<PaletteEntry[]>(() => {
   ];
 
   const actionItems: PaletteEntry[] = [
+    {
+      id: "act-sync-all",
+      label: "一键同步所有 Git 仓库",
+      hint: "拉取远端最新提交并安全同步到本地分支",
+      group: "快捷操作",
+      icon: Download,
+      run: () => {
+        void batchStore.oneClickSyncAll();
+      },
+    },
     {
       id: "act-scan",
       label: "立即重新扫描仓库",

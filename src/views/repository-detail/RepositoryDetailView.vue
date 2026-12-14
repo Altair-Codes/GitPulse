@@ -111,6 +111,12 @@ async function handleFetch() {
   await loadDetail();
 }
 
+async function handleOneClickSync() {
+  if (!summary.value) return;
+  await repoStore.syncSingleRepo(summary.value.id);
+  await loadDetail();
+}
+
 async function handleGroupChange(e: Event) {
   if (!summary.value) return;
   const val = (e.target as HTMLSelectElement).value;
@@ -160,6 +166,20 @@ onMounted(loadDetail);
           >
             <Camera class="h-3.5 w-3.5 text-[var(--accent-pulse)]" />
             创建快照
+          </button>
+          <button
+            type="button"
+            class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--accent-pulse)]/40 bg-[var(--accent-pulse-bg)]/55 px-2.5 text-[12px] font-medium text-[var(--accent-pulse)] hover:bg-[var(--accent-pulse-bg)] disabled:opacity-50"
+            :disabled="repoStore.isRepoSyncing(summary.id) || writeBusy"
+            title="拉取远端最新提交并安全同步到本地当前分支"
+            @click="handleOneClickSync"
+          >
+            <RefreshCw
+              v-if="repoStore.isRepoSyncing(summary.id)"
+              class="h-3.5 w-3.5 animate-spin"
+            />
+            <Download v-else class="h-3.5 w-3.5" />
+            {{ repoStore.isRepoSyncing(summary.id) ? "同步中..." : "一键同步" }}
           </button>
           <button
             type="button"

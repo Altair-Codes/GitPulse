@@ -5,6 +5,7 @@ import { listenEvent } from "@/api/client";
 import { pushToast } from "@/composables/useToast";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useSafetyStore } from "@/stores/safety";
+import { useTimelineStore } from "@/stores/timeline";
 import type {
   BatchHealthCheckResult,
   BatchJobItemResult,
@@ -29,6 +30,19 @@ export const useBatchStore = defineStore("batch", () => {
 
   const checkingHealth = ref(false);
   const healthResult = ref<BatchHealthCheckResult | null>(null);
+
+  const syncPanelOpen = ref(false);
+  const lastSyncJob = ref<BatchJobSummary | null>(null);
+  const syncRebase = ref<boolean>(
+    typeof localStorage !== "undefined" && localStorage.getItem("gp-sync-rebase") === "true"
+  );
+
+  function setSyncRebase(val: boolean) {
+    syncRebase.value = val;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("gp-sync-rebase", String(val));
+    }
+  }
 
   let eventBound = false;
 
@@ -101,11 +115,20 @@ export const useBatchStore = defineStore("batch", () => {
     try {
       const summary = await batchApi.executeBatchOperation(params);
       lastJob.value = summary;
+      if (summary.operationType === "sync") {
+        lastSyncJob.value = summary;
+      }
       liveItems.value = summary.items;
       await loadJobHistory();
       const repoStore = useRepositoriesStore();
       const safetyStore = useSafetyStore();
-      void Promise.all([repoStore.loadRepositories(), repoStore.loadDashboard()]);
+      const timelineStore = useTimelineStore();
+      void Promise.all([
+        repoStore.loadRepositories(),
+        repoStore.loadDashboard(),
+        repoStore.loadPending(),
+        timelineStore.loadCommits(true),
+      ]);
       void safetyStore.loadOverview();
 
       const tone =
@@ -160,6 +183,88 @@ export const useBatchStore = defineStore("batch", () => {
     }
   }
 
+  async function oneClickSyncAll(options?: {
+    repositoryIds?: string[] | null;
+    pullRebase?: boolean;
+    maxConcurrency?: number;
+    openPanel?: boolean;
+  }) {
+    if (running.value) {
+      syncPanelOpen.value = true;
+      return lastSyncJob.value;
+    }
+
+    await ensureListeners();
+    const repoStore = useRepositoriesStore();
+    const safetyStore = useSafetyStore();
+    const timelineStore = useTimelineStore();
+
+    const targetCount =
+      options?.repositoryIds && options.repositoryIds.length > 0
+        ? options.repositoryIds.length
+        : repoStore.repositories.filter((r) => !r.isMissing).length ||
+          repoStore.dashboard.totalRepositories;
+
+    running.value = true;
+    liveItems.value = [];
+    if (options?.openPanel !== false) {
+      syncPanelOpen.value = true;
+    }
+    activeProgress.value = {
+      jobId: "",
+      operationType: "sync",
+      status: "running",
+      totalCount: targetCount,
+      completedCount: 0,
+      succeededCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+      cancelledCount: 0,
+      latestItem: null,
+    };
+
+    try {
+      const summary = await batchApi.syncAllRepositories({
+        repositoryIds: options?.repositoryIds ?? null,
+        pullRebase: options?.pullRebase ?? syncRebase.value,
+        maxConcurrency: options?.maxConcurrency ?? 4,
+      });
+      lastJob.value = summary;
+      lastSyncJob.value = summary;
+      liveItems.value = summary.items;
+      await loadJobHistory();
+
+      await Promise.all([
+        repoStore.loadRepositories().catch(() => {}),
+        repoStore.loadDashboard().catch(() => {}),
+        repoStore.loadPending().catch(() => {}),
+        safetyStore.loadOverview().catch(() => {}),
+        timelineStore.loadCommits(true).catch(() => {}),
+        repoStore.selectedRepoId ? repoStore.refreshSelectedRepo().catch(() => {}) : Promise.resolve(),
+      ]);
+
+      const tone =
+        summary.failedCount > 0
+          ? "warning"
+          : summary.status === "cancelled"
+            ? "info"
+            : "success";
+      pushToast(
+        summary.status === "cancelled" ? "一键同步已取消" : "一键同步完成",
+        tone,
+        `同步 ${summary.succeededCount} · 跳过 ${summary.skippedCount} · 失败 ${summary.failedCount}${
+          summary.cancelledCount > 0 ? ` · 取消 ${summary.cancelledCount}` : ""
+        }`
+      );
+      return summary;
+    } catch (err) {
+      pushToast("一键同步失败", "error", String(err));
+      return null;
+    } finally {
+      running.value = false;
+    }
+  }
+
   async function runHealthCheck(ids?: string[] | null) {
     checkingHealth.value = true;
     try {
@@ -191,6 +296,10 @@ export const useBatchStore = defineStore("batch", () => {
     loadingHistory,
     checkingHealth,
     healthResult,
+    syncPanelOpen,
+    lastSyncJob,
+    syncRebase,
+    setSyncRebase,
     ensureListeners,
     toggleSelection,
     setSelection,
@@ -198,6 +307,7 @@ export const useBatchStore = defineStore("batch", () => {
     previewOperation,
     closePreview,
     executeOperation,
+    oneClickSyncAll,
     cancelActiveJob,
     retryFailedItems,
     loadJobHistory,

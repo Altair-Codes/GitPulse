@@ -2,8 +2,10 @@
 import { computed } from "vue";
 import {
   AlertTriangle,
+  Download,
   Layers,
   Pin,
+  RefreshCw,
   Star,
 } from "lucide-vue-next";
 import CommitMessageText from "@/components/common/CommitMessageText.vue";
@@ -11,7 +13,10 @@ import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
+import { useRepositoriesStore } from "@/stores/repositories";
 import type { RepoSummary } from "@/types/ipc";
+
+const repoStore = useRepositoriesStore();
 
 const props = defineProps<{
   repo: RepoSummary;
@@ -146,6 +151,20 @@ const typeTag = computed(() => {
           class="gp-repo-actions flex shrink-0 items-center justify-end gap-0.5 opacity-0 pointer-events-none transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
           @click.stop
         >
+          <button
+            type="button"
+            class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--accent-pulse)] disabled:opacity-50"
+            :disabled="repoStore.isRepoSyncing(repo.id)"
+            title="一键同步：拉取远端提交到本地"
+            aria-label="一键同步"
+            @click="repoStore.syncSingleRepo(repo.id)"
+          >
+            <RefreshCw
+              v-if="repoStore.isRepoSyncing(repo.id)"
+              class="h-3.5 w-3.5 animate-spin text-[var(--accent-pulse)]"
+            />
+            <Download v-else class="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--accent-amber)]"

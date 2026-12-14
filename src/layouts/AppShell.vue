@@ -8,6 +8,7 @@ import {
   BarChart3,
   BookMarked,
   Boxes,
+  Download,
   Folder,
   FolderGit2,
   GitBranch,
@@ -27,21 +28,36 @@ import {
 import ThemeToggle from "@/components/common/ThemeToggle.vue";
 import CommandPalette from "@/components/common/CommandPalette.vue";
 import DiagnosticsModal from "@/components/common/DiagnosticsModal.vue";
+import GlobalSyncPanel from "@/components/common/GlobalSyncPanel.vue";
 import ToastHost from "@/components/common/ToastHost.vue";
 import RepoDetailDrawer from "@/components/repo/RepoDetailDrawer.vue";
 import OnboardingWizard from "@/components/onboarding/OnboardingWizard.vue";
 import { useCommandPalette } from "@/composables/useCommandPalette";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useAppStore } from "@/stores/app";
+import { useBatchStore } from "@/stores/batch";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useSafetyStore } from "@/stores/safety";
 
 const route = useRoute();
 const router = useRouter();
 const appStore = useAppStore();
+const batchStore = useBatchStore();
 const repoStore = useRepositoriesStore();
 const safetyStore = useSafetyStore();
 const { openCommandPalette } = useCommandPalette();
+
+const isGlobalSyncing = computed(
+  () => batchStore.running && batchStore.activeProgress?.operationType === "sync"
+);
+
+function handleHeaderOneClickSync() {
+  if (isGlobalSyncing.value) {
+    batchStore.syncPanelOpen = !batchStore.syncPanelOpen;
+    return;
+  }
+  void batchStore.oneClickSyncAll();
+}
 
 const isMac = computed(() => appStore.capabilities.os === "macos");
 const vibrancyActive = computed(() => {
@@ -428,6 +444,32 @@ onUnmounted(() => {
           <div class="flex items-center gap-2">
             <button
               type="button"
+              class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border px-2.5 text-[11.5px] font-medium transition-colors"
+              :class="
+                isGlobalSyncing
+                  ? 'border-[var(--accent-cobalt)]/50 bg-[var(--accent-cobalt-bg)] text-[var(--accent-cobalt)]'
+                  : 'border-[var(--accent-pulse)]/35 bg-[var(--accent-pulse-bg)]/55 text-[var(--accent-pulse)] hover:bg-[var(--accent-pulse-bg)]'
+              "
+              :title="
+                isGlobalSyncing
+                  ? '点击展开或收起同步进度面板'
+                  : '拉取所有仓库 Git 远端最新提交并安全同步到本地当前分支'
+              "
+              @click="handleHeaderOneClickSync"
+            >
+              <RefreshCw v-if="isGlobalSyncing" class="h-3.5 w-3.5 animate-spin" />
+              <Download v-else class="h-3.5 w-3.5" />
+              <span class="hidden sm:inline">
+                {{
+                  isGlobalSyncing
+                    ? `同步中 ${batchStore.activeProgress?.completedCount ?? 0}/${batchStore.activeProgress?.totalCount ?? 0}`
+                    : "一键同步"
+                }}
+              </span>
+            </button>
+
+            <button
+              type="button"
               class="gp-pressable inline-flex h-7 items-center gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11.5px] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
               @click="openCommandPalette()"
             >
@@ -516,6 +558,7 @@ onUnmounted(() => {
 
     <CommandPalette />
     <DiagnosticsModal />
+    <GlobalSyncPanel />
     <OnboardingWizard />
     <ToastHost />
   </div>

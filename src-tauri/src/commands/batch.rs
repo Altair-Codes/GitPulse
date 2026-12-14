@@ -45,3 +45,21 @@ pub async fn run_batch_health_check(
 ) -> AppResult<BatchHealthCheckResult> {
     batch.run_batch_health_check(repository_ids).await
 }
+
+#[tauri::command]
+pub async fn sync_all_repositories(
+    app: AppHandle,
+    batch: State<'_, BatchService>,
+    repository_ids: Option<Vec<String>>,
+    pull_rebase: Option<bool>,
+    max_concurrency: Option<usize>,
+) -> AppResult<BatchJobSummary> {
+    batch
+        .sync_all_repositories(
+            repository_ids,
+            pull_rebase.unwrap_or(false),
+            max_concurrency,
+            Some(&app),
+        )
+        .await
+}

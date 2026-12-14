@@ -1,5 +1,5 @@
 use crate::error::AppResult;
-use crate::models::{OperationResult, StashItem};
+use crate::models::{GitSyncResult, OperationResult, StashItem};
 use crate::services::git_write::GitWriteEngine;
 use tauri::{AppHandle, State};
 
@@ -247,6 +247,18 @@ pub async fn git_pull(
     rebase: bool,
 ) -> AppResult<OperationResult> {
     writer.pull(&repository_id, rebase, Some(&app)).await
+}
+
+#[tauri::command]
+pub async fn git_sync_repository(
+    app: AppHandle,
+    writer: State<'_, GitWriteEngine>,
+    repository_id: String,
+    rebase: Option<bool>,
+) -> AppResult<GitSyncResult> {
+    writer
+        .sync_repository(&repository_id, rebase.unwrap_or(false), Some(&app))
+        .await
 }
 
 #[tauri::command]

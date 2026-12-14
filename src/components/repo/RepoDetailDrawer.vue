@@ -287,6 +287,20 @@ async function handleGroupChange(e: Event) {
           </button>
           <button
             type="button"
+            class="gp-pressable inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-[var(--accent-pulse)]/40 bg-[var(--accent-pulse-bg)]/55 px-2 py-1 text-[11px] font-medium text-[var(--accent-pulse)] hover:bg-[var(--accent-pulse-bg)] disabled:opacity-50"
+            :disabled="repoStore.isRepoSyncing(summary.id) || writeBusy"
+            title="拉取远端最新提交并安全同步到本地当前分支"
+            @click="repoStore.syncSingleRepo(summary.id)"
+          >
+            <RefreshCw
+              v-if="repoStore.isRepoSyncing(summary.id)"
+              class="h-3 w-3 animate-spin"
+            />
+            <Download v-else class="h-3 w-3" />
+            {{ repoStore.isRepoSyncing(summary.id) ? "同步中..." : "一键同步" }}
+          </button>
+          <button
+            type="button"
             class="gp-pressable inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
             :disabled="writeBusy"
             title="拉取远端最新提交并合并到当前分支"

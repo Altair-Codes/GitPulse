@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { Pin, Star } from "lucide-vue-next";
+import { Download, Pin, RefreshCw, Star } from "lucide-vue-next";
 import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
+import { useRepositoriesStore } from "@/stores/repositories";
 import type { RepoSummary } from "@/types/ipc";
+
+const repoStore = useRepositoriesStore();
 
 defineProps<{
   repositories: RepoSummary[];
@@ -99,6 +102,20 @@ function shortenPath(p: string): string {
 
           <div class="flex items-center gap-1.5" @click.stop>
             <span class="tabular-nums">{{ formatRelativeTime(repo.lastCommitAt || repo.lastActivityAt) }}</span>
+            <button
+              type="button"
+              class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--accent-pulse)] disabled:opacity-50"
+              :disabled="repoStore.isRepoSyncing(repo.id)"
+              title="一键同步：拉取远端提交到本地"
+              aria-label="一键同步"
+              @click="repoStore.syncSingleRepo(repo.id)"
+            >
+              <RefreshCw
+                v-if="repoStore.isRepoSyncing(repo.id)"
+                class="h-3.5 w-3.5 animate-spin text-[var(--accent-pulse)]"
+              />
+              <Download v-else class="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--accent-amber)]"

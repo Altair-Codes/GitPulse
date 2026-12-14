@@ -70,6 +70,7 @@ pub fn run() {
                 snapshot_service.clone(),
             );
 
+            let batch_for_tray = batch_service.clone();
             app.manage(db.clone());
             app.manage(coordinator.clone());
             app.manage(watcher.clone());
@@ -122,7 +123,13 @@ pub fn run() {
             let _ = app.emit(EVENT_PLATFORM_CAPABILITIES, caps);
 
             // Build system tray
-            tray::build_tray(app.handle(), &db, coordinator.clone(), watcher.clone())?;
+            tray::build_tray(
+                app.handle(),
+                &db,
+                coordinator.clone(),
+                watcher.clone(),
+                batch_for_tray,
+            )?;
 
             // Close to tray + focus refresh (recheck Reduce Transparency & trigger light poll with startup cooldown)
             let db_for_events = db.clone();
@@ -249,6 +256,7 @@ pub fn run() {
             commands::git_write::git_stash_drop,
             commands::git_write::git_clean_untracked,
             commands::git_write::git_pull,
+            commands::git_write::git_sync_repository,
             commands::git_write::git_push,
             commands::git_write::git_abort_operation,
             commands::visual_git::get_commit_graph,
@@ -271,6 +279,7 @@ pub fn run() {
             commands::batch::cancel_batch_job,
             commands::batch::list_batch_jobs,
             commands::batch::run_batch_health_check,
+            commands::batch::sync_all_repositories,
             commands::pipeline::list_release_pipelines,
             commands::pipeline::save_release_pipeline,
             commands::pipeline::delete_release_pipeline,

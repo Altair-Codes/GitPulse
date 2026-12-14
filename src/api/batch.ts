@@ -68,4 +68,33 @@ export const batchApi = {
       })
     );
   },
+
+  syncAllRepositories(params?: {
+    repositoryIds?: string[] | null;
+    pullRebase?: boolean;
+    maxConcurrency?: number;
+  }): Promise<BatchJobSummary> {
+    return invokeCommand<BatchJobSummary>(
+      "sync_all_repositories",
+      {
+        repositoryIds: params?.repositoryIds ?? null,
+        pullRebase: params?.pullRebase ?? false,
+        maxConcurrency: params?.maxConcurrency ?? 4,
+      },
+      () => ({
+        id: `mock-sync-job-${Date.now()}`,
+        operationType: "sync",
+        status: "completed",
+        totalCount: params?.repositoryIds?.length ?? 0,
+        succeededCount: params?.repositoryIds?.length ?? 0,
+        skippedCount: 0,
+        failedCount: 0,
+        cancelledCount: 0,
+        durationMs: 180,
+        createdAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+        items: [],
+      })
+    );
+  },
 };

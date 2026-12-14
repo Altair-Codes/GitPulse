@@ -61,6 +61,15 @@ async fn branch_exists_remote_any(root: &Path, branch: &str) -> bool {
         .unwrap_or(false)
 }
 
+async fn has_any_remote(root: &Path) -> bool {
+    run_git_raw(root, &["remote"], 5)
+        .await
+        .ok()
+        .filter(|o| o.status_code == 0)
+        .map(|o| o.stdout_lossy().lines().any(|l| !l.trim().is_empty()))
+        .unwrap_or(false)
+}
+
 fn live_dirty_total(st: &ParsedStatus) -> i64 {
     st.staged_count + st.unstaged_count + st.untracked_count + st.conflicted_count
 }
@@ -108,6 +117,44 @@ impl BatchService {
 
     pub fn list_batch_jobs(&self, limit: usize) -> AppResult<Vec<BatchJobSummary>> {
         self.db.list_batch_jobs(limit)
+    }
+
+    /// One-click sync across selected repositories (or all active non-missing repositories when omitted).
+    pub async fn sync_all_repositories(
+        &self,
+        repository_ids: Option<Vec<String>>,
+        pull_rebase: bool,
+        max_concurrency: Option<usize>,
+        app: Option<&AppHandle>,
+    ) -> AppResult<BatchJobSummary> {
+        let ids: Vec<String> = match repository_ids {
+            Some(list) if !list.is_empty() => list,
+            _ => self
+                .db
+                .list_repositories(&RepoListQuery::default())?
+                .into_iter()
+                .filter(|r| !r.is_missing)
+                .map(|r| r.id)
+                .collect(),
+        };
+
+        if ids.is_empty() {
+            return Err(AppError::InvalidInput("暂无可同步的本地仓库".to_string()));
+        }
+
+        let params = BatchOperationParams {
+            operation_type: "sync".to_string(),
+            repository_ids: ids,
+            branch_name: None,
+            start_point: None,
+            checkout_after_create: None,
+            pull_rebase: Some(pull_rebase),
+            set_upstream: None,
+            snapshot_label: None,
+            max_concurrency: Some(max_concurrency.unwrap_or(4)),
+        };
+
+        self.execute_batch_operation(&params, app).await
     }
 
     /// Non-destructive live pre-check for each selected repository before executing a batch operation.
@@ -526,16 +573,26 @@ async fn evaluate_preview_item(
         return base;
     }
 
-    if matches!(repo.repo_type, RepoType::Bare) && op_type != "fetch" {
+    if matches!(repo.repo_type, RepoType::Bare) && op_type != "fetch" && op_type != "sync" {
         base.readiness = "skip".to_string();
         base.reason = "Bare 仓库仅支持 Fetch，自动跳过".to_string();
+        return base;
+    }
+
+    if matches!(repo.repo_type, RepoType::Bare) && op_type == "sync" {
+        if repo.remote_url_sanitized.is_none() && !has_any_remote(&root).await {
+            base.readiness = "skip".to_string();
+            base.reason = "未配置远程仓库地址，跳过同步".to_string();
+        } else {
+            base.reason = "Bare 仓库将同步远端引用（不修改工作区）".to_string();
+        }
         return base;
     }
 
     let st = match live_status(&root).await {
         Some(s) => s,
         None => {
-            if op_type == "fetch" {
+            if op_type == "fetch" || op_type == "sync" {
                 base.reason = "将尝试同步远端引用".to_string();
                 return base;
             }
@@ -575,6 +632,30 @@ async fn evaluate_preview_item(
                 base.reason = "未配置远程仓库地址，跳过 Fetch".to_string();
             } else {
                 base.reason = "将执行只读 Fetch 同步远端指针".to_string();
+            }
+        }
+        "sync" => {
+            if repo.remote_url_sanitized.is_none() && !has_any_remote(&root).await {
+                base.readiness = "skip".to_string();
+                base.reason = "未配置远程仓库地址，跳过同步".to_string();
+            } else if st.is_detached || st.current_branch.is_none() {
+                base.readiness = "warning".to_string();
+                base.reason = "处于 Detached HEAD，将仅同步远端引用，不修改工作区".to_string();
+            } else if st.upstream_branch.is_none() {
+                base.readiness = "warning".to_string();
+                base.reason = "当前分支未设置上游分支，将仅同步远端引用，不自动拉取".to_string();
+            } else if dirty > 0 {
+                base.readiness = "warning".to_string();
+                base.reason = format!(
+                    "工作区有 {dirty} 项未提交修改，将先同步远端引用；若落后将跳过自动合并"
+                );
+            } else if st.behind_count > 0 {
+                base.reason = format!(
+                    "落后上游 {} 次提交，将拉取远端提交并本地同步",
+                    st.behind_count
+                );
+            } else {
+                base.reason = "将 Fetch 远端并自动拉取最新提交到本地".to_string();
             }
         }
         "pull" => {
@@ -687,6 +768,16 @@ async fn execute_single_repo_op(
             let rebase = params.pull_rebase.unwrap_or(false);
             match service.git_writer.pull(&repo.id, rebase, app).await {
                 Ok(res) => ("succeeded".to_string(), res.message, res.snapshot_id),
+                Err(err) => ("failed".to_string(), err.to_string(), None),
+            }
+        }
+        "sync" => {
+            let rebase = params.pull_rebase.unwrap_or(false);
+            match service.git_writer.sync_repository(&repo.id, rebase, app).await {
+                Ok(res) => match res.status.as_str() {
+                    "pulled" | "up_to_date" => ("succeeded".to_string(), res.message, res.snapshot_id),
+                    _ => ("skipped".to_string(), res.message, res.snapshot_id),
+                },
                 Err(err) => ("failed".to_string(), err.to_string(), None),
             }
         }
@@ -986,5 +1077,96 @@ mod tests {
         let health = batch.run_batch_health_check(Some(vec![clean_id, dirty_id])).await.unwrap();
         assert_eq!(health.total_checked, 2);
         assert!(health.reports.iter().any(|r| r.issues.iter().any(|i| i.code == "dirty_workspace")));
+    }
+
+    #[tokio::test]
+    async fn one_click_sync_fetches_pulls_clean_and_protects_dirty() {
+        let tmp = TempDir::new().unwrap();
+        let remote_dir = tmp.path().join("remote.git");
+        let seed_dir = tmp.path().join("seed");
+        let clean_dir = tmp.path().join("clone-clean");
+        let dirty_dir = tmp.path().join("clone-dirty");
+        let snap_dir = tmp.path().join("snapshots");
+
+        std::fs::create_dir_all(&remote_dir).unwrap();
+        git(&remote_dir, &["init", "--bare", "-b", "main"]);
+
+        std::fs::create_dir_all(&seed_dir).unwrap();
+        git(&seed_dir, &["init", "-b", "main"]);
+        git(&seed_dir, &["config", "user.name", "Tester"]);
+        git(&seed_dir, &["config", "user.email", "tester@example.com"]);
+        git(&seed_dir, &["config", "core.autocrlf", "false"]);
+        std::fs::write(seed_dir.join("README.md"), "v1\n").unwrap();
+        git(&seed_dir, &["add", "README.md"]);
+        git(&seed_dir, &["commit", "-m", "chore: initial commit"]);
+        let remote_url = remote_dir.to_string_lossy().to_string();
+        git(&seed_dir, &["remote", "add", "origin", &remote_url]);
+        git(&seed_dir, &["push", "-u", "origin", "main"]);
+
+        git(
+            tmp.path(),
+            &["-c", "core.autocrlf=false", "clone", &remote_url, clean_dir.to_str().unwrap()],
+        );
+        git(&clean_dir, &["config", "user.name", "Tester"]);
+        git(&clean_dir, &["config", "user.email", "tester@example.com"]);
+        git(&clean_dir, &["config", "core.autocrlf", "false"]);
+
+        git(
+            tmp.path(),
+            &["-c", "core.autocrlf=false", "clone", &remote_url, dirty_dir.to_str().unwrap()],
+        );
+        git(&dirty_dir, &["config", "user.name", "Tester"]);
+        git(&dirty_dir, &["config", "user.email", "tester@example.com"]);
+        git(&dirty_dir, &["config", "core.autocrlf", "false"]);
+        std::fs::write(dirty_dir.join("README.md"), "local uncommitted edit\n").unwrap();
+
+        // Push a new commit to remote after both clones were created
+        std::fs::write(seed_dir.join("CHANGELOG.md"), "v2\n").unwrap();
+        git(&seed_dir, &["add", "CHANGELOG.md"]);
+        git(&seed_dir, &["commit", "-m", "feat: remote update"]);
+        git(&seed_dir, &["push", "origin", "main"]);
+
+        let db = Database::open_in_memory_with_snapshot_dir(snap_dir).unwrap();
+        let notifier = Arc::new(NotificationService::new());
+        let coord = RepositoryCoordinator::new(db.clone(), notifier);
+        let locks = RepoWriteLockPool::new();
+        let snaps = SnapshotService::new(db.clone(), locks.clone());
+        let writer = GitWriteEngine::new(db.clone(), coord.clone(), snaps.clone(), locks);
+        let batch = BatchService::new(db.clone(), coord.clone(), writer, snaps);
+
+        let clean_id = coord
+            .sync_repository_path(&clean_dir, None, None, "test", false)
+            .await
+            .unwrap();
+        let dirty_id = coord
+            .sync_repository_path(&dirty_dir, None, None, "test", false)
+            .await
+            .unwrap();
+
+        let job = batch
+            .sync_all_repositories(None, false, Some(2), None)
+            .await
+            .unwrap();
+
+        assert_eq!(job.operation_type, "sync");
+        assert_eq!(job.total_count, 2);
+        assert_eq!(job.succeeded_count, 1, "unexpected sync items: {:?}", job.items);
+        assert_eq!(job.skipped_count, 1, "unexpected sync items: {:?}", job.items);
+        assert_eq!(job.failed_count, 0, "unexpected sync items: {:?}", job.items);
+
+        // Clean repo received the remote commit locally
+        assert!(clean_dir.join("CHANGELOG.md").exists());
+        let clean_summary = db.get_repository_summary(&clean_id).unwrap();
+        assert_eq!(clean_summary.status.behind_count, 0);
+
+        // Dirty repo kept local edit intact while behind_count updated via fetch
+        assert_eq!(
+            std::fs::read_to_string(dirty_dir.join("README.md"))
+                .unwrap()
+                .replace("\r\n", "\n"),
+            "local uncommitted edit\n"
+        );
+        let dirty_summary = db.get_repository_summary(&dirty_id).unwrap();
+        assert_eq!(dirty_summary.status.behind_count, 1);
     }
 }
