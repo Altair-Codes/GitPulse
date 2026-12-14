@@ -15,6 +15,7 @@ pub async fn list_branches(
 pub async fn list_worktrees(
     db: State<'_, Database>,
     repo_id: Option<String>,
+    only_extra: Option<bool>,
 ) -> AppResult<Vec<WorktreeGroup>> {
-    db.list_worktree_groups(repo_id.as_deref())
+    db.list_worktree_groups(repo_id.as_deref(), only_extra.unwrap_or(true))
 }

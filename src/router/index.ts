@@ -5,6 +5,7 @@ const router = createRouter({
   routes: [
     { path: "/", name: "dashboard", component: () => import("@/views/dashboard/DashboardView.vue") },
     { path: "/repositories", name: "repositories", component: () => import("@/views/repositories/RepositoriesView.vue") },
+    { path: "/repositories/:id", name: "repository-detail", component: () => import("@/views/repository-detail/RepositoryDetailView.vue") },
     { path: "/activity", name: "activity", component: () => import("@/views/activity/ActivityTimelineView.vue") },
     { path: "/branches", name: "branches", component: () => import("@/views/branches/BranchesView.vue") },
     { path: "/worktrees", name: "worktrees", component: () => import("@/views/worktrees/WorktreesView.vue") },

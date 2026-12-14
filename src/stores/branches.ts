@@ -8,6 +8,7 @@ export const useBranchesStore = defineStore("branches", () => {
   const worktreeGroups = ref<WorktreeGroup[]>([]);
   const loadingBranches = ref(false);
   const loadingWorktrees = ref(false);
+  const onlyExtraWorktrees = ref(true);
 
   const query = ref<BranchQuery>({
     search: "",
@@ -30,7 +31,10 @@ export const useBranchesStore = defineStore("branches", () => {
   async function loadWorktrees(repoId?: string | null) {
     loadingWorktrees.value = true;
     try {
-      worktreeGroups.value = await branchesApi.listWorktrees(repoId);
+      worktreeGroups.value = await branchesApi.listWorktrees(
+        repoId,
+        onlyExtraWorktrees.value
+      );
     } finally {
       loadingWorktrees.value = false;
     }
@@ -41,6 +45,7 @@ export const useBranchesStore = defineStore("branches", () => {
     worktreeGroups,
     loadingBranches,
     loadingWorktrees,
+    onlyExtraWorktrees,
     query,
     loadBranches,
     loadWorktrees,

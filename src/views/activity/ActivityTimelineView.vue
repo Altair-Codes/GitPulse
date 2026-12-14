@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { Activity, Search } from "lucide-vue-next";
+import { Activity, ChevronDown, ChevronRight, Search } from "lucide-vue-next";
 import CommitItem from "@/components/commit/CommitItem.vue";
 import CommitDiffPanel from "@/components/commit/CommitDiffPanel.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
@@ -12,12 +12,16 @@ const timelineStore = useTimelineStore();
 const repoStore = useRepositoriesStore();
 
 const searchInput = ref(timelineStore.query.search || "");
+const authorInput = ref(timelineStore.query.author || "");
+const groupByRepo = ref(false);
+const collapsedRepos = ref<Record<string, boolean>>({});
 
 let timer: number | null = null;
-watch(searchInput, (val) => {
+watch([searchInput, authorInput], ([searchVal, authorVal]) => {
   if (timer) window.clearTimeout(timer);
   timer = window.setTimeout(() => {
-    timelineStore.query.search = val;
+    timelineStore.query.search = searchVal;
+    timelineStore.query.author = authorVal;
     if (timelineStore.mode === "events") {
       timelineStore.loadEvents();
     } else {
@@ -27,22 +31,27 @@ watch(searchInput, (val) => {
 });
 
 const groupedCommits = computed(() => {
-  const groups: { label: string; items: typeof timelineStore.commits }[] = [];
+  const groups: { key: string; label: string; items: typeof timelineStore.commits }[] = [];
   const map = new Map<string, typeof timelineStore.commits>();
   for (const c of timelineStore.commits) {
-    const label = getTimelineDayGroup(c.committedAt);
-    let bucket = map.get(label);
+    const key = groupByRepo.value ? c.repositoryId : getTimelineDayGroup(c.committedAt);
+    const label = groupByRepo.value ? c.repositoryName : getTimelineDayGroup(c.committedAt);
+    let bucket = map.get(key);
     if (!bucket) {
       bucket = [];
-      map.set(label, bucket);
-      groups.push({ label, items: bucket });
+      map.set(key, bucket);
+      groups.push({ key, label, items: bucket });
     }
     bucket.push(c);
   }
   return groups;
 });
 
-function switchMode(next: "all" | "unpushed" | "events") {
+function toggleGroupCollapsed(key: string) {
+  collapsedRepos.value[key] = !collapsedRepos.value[key];
+}
+
+function switchMode(next: "all" | "local" | "unpushed" | "remote" | "events") {
   timelineStore.mode = next;
   if (next === "events") {
     timelineStore.loadEvents();
@@ -61,11 +70,13 @@ onMounted(() => {
     <div class="gp-scroll min-w-0 flex-1 p-5">
       <!-- Top Controls -->
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5">
+        <div class="flex flex-wrap items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5">
           <button
             v-for="m in [
-              { id: 'all', label: '全部项目' },
-              { id: 'unpushed', label: '仅本地未推' },
+              { id: 'all', label: '全部提交' },
+              { id: 'local', label: '本地提交' },
+              { id: 'unpushed', label: '本地未推' },
+              { id: 'remote', label: '远程引入' },
               { id: 'events', label: '分支与 Reflog 活动' },
             ] as const"
             :key="m.id"
@@ -83,6 +94,25 @@ onMounted(() => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <label
+            v-if="timelineStore.mode !== 'events'"
+            class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 text-[11.5px] text-[var(--text-secondary)]"
+          >
+            <input
+              v-model="timelineStore.excludeMerges"
+              type="checkbox"
+              @change="timelineStore.loadCommits(true)"
+            />
+            <span>排除 Merge</span>
+          </label>
+
+          <label
+            v-if="timelineStore.mode !== 'events'"
+            class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 text-[11.5px] text-[var(--text-secondary)]"
+          >
+            <input v-model="groupByRepo" type="checkbox" />
+            <span>按仓库折叠</span>
+          </label>
           <select
             :value="timelineStore.query.repositoryId || ''"
             class="gp-select max-w-[160px]"
@@ -117,13 +147,20 @@ onMounted(() => {
             <option :value="365">最近 1 年</option>
           </select>
 
+          <input
+            v-model="authorInput"
+            type="text"
+            placeholder="过滤作者..."
+            class="h-7 w-28 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-cobalt)] focus:outline-none"
+          />
+
           <div class="relative">
             <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               v-model="searchInput"
               type="text"
-              placeholder="搜提交消息、Hash、作者..."
-              class="h-7 w-52 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] pl-8 pr-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-cobalt)] focus:outline-none"
+              placeholder="搜提交消息、Hash..."
+              class="h-7 w-44 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] pl-8 pr-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-cobalt)] focus:outline-none"
             />
           </div>
         </div>
@@ -173,13 +210,28 @@ onMounted(() => {
 
         <section
           v-for="group in groupedCommits"
-          :key="group.label"
+          :key="group.key"
           class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2"
         >
-          <div class="px-3 py-1.5 text-[11.5px] font-semibold text-[var(--text-secondary)]">
+          <button
+            v-if="groupByRepo"
+            type="button"
+            class="flex w-full items-center justify-between px-3 py-1.5 text-left text-[12px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent-cobalt)]"
+            @click="toggleGroupCollapsed(group.key)"
+          >
+            <span class="flex items-center gap-1.5">
+              <ChevronRight v-if="collapsedRepos[group.key]" class="h-3.5 w-3.5" />
+              <ChevronDown v-else class="h-3.5 w-3.5" />
+              <span>{{ group.label }}</span>
+            </span>
+            <span class="font-mono tabular-nums text-[11px] font-normal text-[var(--text-muted)]">
+              {{ group.items.length }} 条提交
+            </span>
+          </button>
+          <div v-else class="px-3 py-1.5 text-[11.5px] font-semibold text-[var(--text-secondary)]">
             {{ group.label }}
           </div>
-          <div class="divide-y divide-[var(--border-subtle)]/40">
+          <div v-if="!groupByRepo || !collapsedRepos[group.key]" class="divide-y divide-[var(--border-subtle)]/40">
             <CommitItem
               v-for="c in group.items"
               :key="c.id"

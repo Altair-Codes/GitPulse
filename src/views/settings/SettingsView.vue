@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderPlus, Plus, Trash2 } from "lucide-vue-next";
+import { Activity, FolderPlus, Plus, Trash2 } from "lucide-vue-next";
 import { isTauriRuntime } from "@/api/client";
+import ClassificationRulesPanel from "@/components/settings/ClassificationRulesPanel.vue";
 import { useAppStore } from "@/stores/app";
 import type { ThemeMode, VibrancyMode } from "@/types/ipc";
 
@@ -289,24 +290,37 @@ async function handleAddExclusion() {
       </div>
 
       <!-- Detected Environment -->
-      <div class="mt-3 rounded-[var(--radius-item)] bg-[var(--surface-subtle)]/60 p-3 text-[11.5px] text-[var(--text-secondary)]">
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-item)] bg-[var(--surface-subtle)]/60 p-3 text-[11.5px] text-[var(--text-secondary)]">
         <div>
-          Git CLI：{{
-            appStore.capabilities.gitAvailable
-              ? `已就绪 (${appStore.capabilities.gitVersion})`
-              : "未检测到 Git，请确认系统 PATH"
-          }}
+          <div>
+            Git CLI：{{
+              appStore.capabilities.gitAvailable
+                ? `已就绪 (${appStore.capabilities.gitVersion})`
+                : "未检测到 Git，请确认系统 PATH"
+            }}
+          </div>
+          <div class="mt-1">
+            已探测工具：{{
+              appStore.externalTools
+                .filter((t) => t.available)
+                .map((t) => t.name)
+                .join(" · ")
+            }}
+          </div>
         </div>
-        <div class="mt-1">
-          已探测工具：{{
-            appStore.externalTools
-              .filter((t) => t.available)
-              .map((t) => t.name)
-              .join(" · ")
-          }}
-        </div>
+        <button
+          type="button"
+          class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+          @click="appStore.diagnosticsOpen = true"
+        >
+          <Activity class="h-3.5 w-3.5 text-[var(--accent-pulse)]" />
+          监听与性能诊断
+        </button>
       </div>
     </section>
+
+    <!-- Auto Classification Rules -->
+    <ClassificationRulesPanel />
     </div>
   </div>
 </template>

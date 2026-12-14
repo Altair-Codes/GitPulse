@@ -12,6 +12,101 @@ export interface WorkspaceFileItem {
   statusCode: string;
 }
 
+export interface RepoTag {
+  id: string;
+  name: string;
+  color: string;
+  source: "manual" | "auto" | "defined";
+}
+
+export interface ClassificationRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  priority: number;
+  matchType: "path_contains" | "name_regex" | "remote_contains" | "marker_file";
+  pattern: string;
+  targetGroupId: string | null;
+  targetTagName: string | null;
+  targetTagColor: string;
+  isBuiltin: boolean;
+  createdAt: string;
+}
+
+export interface ClassificationRuleInput {
+  id?: string | null;
+  name: string;
+  enabled: boolean;
+  priority: number;
+  matchType: "path_contains" | "name_regex" | "remote_contains" | "marker_file";
+  pattern: string;
+  targetGroupId?: string | null;
+  targetTagName?: string | null;
+  targetTagColor?: string | null;
+}
+
+export interface ClassificationPreviewItem {
+  repositoryId: string;
+  repositoryName: string;
+  rootPath: string;
+  currentGroupId: string | null;
+  currentGroupName: string | null;
+  proposedGroupId: string | null;
+  proposedGroupName: string | null;
+  groupLocked: boolean;
+  groupSkippedByLock: boolean;
+  currentTags: RepoTag[];
+  proposedTags: string[];
+  matchedRuleNames: string[];
+}
+
+export interface ClassificationPreview {
+  totalRepositories: number;
+  willUpdateGroups: number;
+  lockedGroupSkips: number;
+  willUpdateTags: number;
+  items: ClassificationPreviewItem[];
+}
+
+export interface ClassificationApplyResult {
+  updatedGroups: number;
+  updatedTags: number;
+  skippedLocked: number;
+}
+
+export interface DiagnosticLogItem {
+  id: string;
+  level: string;
+  category: string;
+  repositoryId: string | null;
+  repositoryName: string | null;
+  message: string;
+  durationMs: number | null;
+  createdAt: string;
+}
+
+export interface FailedRepoInfo {
+  id: string;
+  name: string;
+  rootPath: string;
+  isMissing: boolean;
+  isAccessible: boolean;
+  accessError: string | null;
+}
+
+export interface DiagnosticsSnapshot {
+  paused: boolean;
+  totalWatchedGit: number;
+  activeWorkspaceWatches: number;
+  activeGitProcesses: number;
+  lastSyncAt: string | null;
+  lastScanDurationMs: number;
+  dbSizeBytes: number;
+  totalRepositories: number;
+  failedRepositories: FailedRepoInfo[];
+  recentLogs: DiagnosticLogItem[];
+}
+
 export interface RepoGroup {
   id: string;
   name: string;
@@ -53,8 +148,10 @@ export interface RepoSummary {
   commonGitDir: string;
   repoType: RepoType;
   remoteUrlSanitized: string | null;
+  remotePlatform: string | null;
   groupId: string | null;
   groupName: string | null;
+  groupLocked: boolean;
   isFavorite: boolean;
   isPinned: boolean;
   isMissing: boolean;
@@ -68,6 +165,7 @@ export interface RepoSummary {
   status: RepoStatus;
   worktreeCount: number;
   branchCount: number;
+  tags: RepoTag[];
 }
 
 export interface BranchItem {
@@ -104,6 +202,13 @@ export interface CommitItem {
   insertions: number;
   deletions: number;
   sourceHint: string | null;
+  parentHashes: string;
+  isMerge: boolean;
+  originKind: "local_unpushed" | "local_synced" | "remote_fetched" | "imported" | string;
+  effectiveFilesChanged: number;
+  effectiveInsertions: number;
+  effectiveDeletions: number;
+  isOutlier: boolean;
 }
 
 export interface CommitFileItem {
@@ -113,6 +218,7 @@ export interface CommitFileItem {
   status: string;
   insertions: number;
   deletions: number;
+  isGenerated: boolean;
 }
 
 export interface CommitDetail {
@@ -183,6 +289,7 @@ export interface DashboardSummary {
 export interface RepoListQuery {
   search?: string | null;
   groupId?: string | null;
+  tagId?: string | null;
   statusFilter?: string | null;
   repoType?: string | null;
   sortBy?: "last_commit_at" | "last_activity_at" | "last_modified_at" | "name";
@@ -195,6 +302,8 @@ export interface TimelineQuery {
   branch?: string | null;
   author?: string | null;
   onlyLocalUnpushed?: boolean;
+  originKind?: string | null;
+  excludeMerges?: boolean;
   rangeDays?: number | null;
   limit?: number;
   offset?: number;
@@ -218,12 +327,24 @@ export interface PendingOverview {
   anomalies: RepoSummary[];
 }
 
+export interface NamedCount {
+  name: string;
+  count: number;
+}
+
+export interface HeatmapDayPoint {
+  date: string;
+  commits: number;
+}
+
 export interface DailyCommitPoint {
   date: string;
   commits: number;
   filesChanged: number;
   insertions: number;
   deletions: number;
+  effectiveInsertions: number;
+  effectiveDeletions: number;
 }
 
 export interface RepoActivityStat {
@@ -233,6 +354,8 @@ export interface RepoActivityStat {
   filesChanged: number;
   insertions: number;
   deletions: number;
+  effectiveInsertions: number;
+  effectiveDeletions: number;
 }
 
 export interface StatisticsSummary {
@@ -242,6 +365,17 @@ export interface StatisticsSummary {
   totalFilesChanged: number;
   totalInsertions: number;
   totalDeletions: number;
+  effectiveFilesChanged: number;
+  effectiveInsertions: number;
+  effectiveDeletions: number;
+  effectiveNetLines: number;
+  rawInsertions: number;
+  rawDeletions: number;
+  outlierCommitCount: number;
+  mergeCommitCount: number;
+  commitTypeBreakdown: NamedCount[];
+  originBreakdown: NamedCount[];
+  heatmapSeries: HeatmapDayPoint[];
   dailySeries: DailyCommitPoint[];
   topRepositories: RepoActivityStat[];
 }

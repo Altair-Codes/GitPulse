@@ -1,13 +1,15 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { systemApi } from "@/api/system";
 import { watcherApi } from "@/api/watcher";
 import { repositoriesApi } from "@/api/repositories";
+import { diagnosticsApi } from "@/api/diagnostics";
 import { initThemeWatcher, setThemeImmediate, switchThemeWithRipple } from "@/composables/useTheme";
 import { applyCapabilitiesToDom, initVibrancyListener } from "@/composables/useVibrancy";
 import { pushToast } from "@/composables/useToast";
 import type {
   AppSettings,
+  DiagnosticsSnapshot,
   ExternalTool,
   PlatformCapabilities,
   ScanExclusion,
@@ -19,9 +21,31 @@ import type {
   WatcherStatus,
 } from "@/types/ipc";
 
+export type SidebarMode = "full" | "compact" | "icon";
+
+function loadInitialSidebarMode(): SidebarMode {
+  const saved = typeof localStorage !== "undefined" ? localStorage.getItem("gp-sidebar-mode") : null;
+  if (saved === "full" || saved === "compact" || saved === "icon") {
+    return saved;
+  }
+  return "full";
+}
+
 export const useAppStore = defineStore("app", () => {
   const initialized = ref(false);
-  const sidebarCollapsed = ref(false);
+  const sidebarMode = ref<SidebarMode>(loadInitialSidebarMode());
+  const sidebarCollapsed = computed({
+    get: () => sidebarMode.value === "icon",
+    set: (val: boolean) => {
+      sidebarMode.value = val ? "icon" : "full";
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem("gp-sidebar-mode", sidebarMode.value);
+      }
+    },
+  });
+  const diagnosticsOpen = ref(false);
+  const diagnostics = ref<DiagnosticsSnapshot | null>(null);
+  const loadingDiagnostics = ref(false);
   const settings = ref<AppSettings>({
     theme: "dark",
     vibrancyMode: "auto",
@@ -147,6 +171,37 @@ export const useAppStore = defineStore("app", () => {
     pushToast(next ? "已暂停实时监听" : "已恢复实时监听", "info");
   }
 
+  function cycleSidebarMode() {
+    const order: SidebarMode[] = ["full", "compact", "icon"];
+    const next = order[(order.indexOf(sidebarMode.value) + 1) % order.length];
+    sidebarMode.value = next;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("gp-sidebar-mode", next);
+    }
+  }
+
+  function setSidebarMode(mode: SidebarMode) {
+    sidebarMode.value = mode;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("gp-sidebar-mode", mode);
+    }
+  }
+
+  async function loadDiagnostics() {
+    loadingDiagnostics.value = true;
+    try {
+      diagnostics.value = await diagnosticsApi.getSnapshot();
+    } finally {
+      loadingDiagnostics.value = false;
+    }
+  }
+
+  async function clearDiagnosticsLogs() {
+    await diagnosticsApi.clearLogs();
+    await loadDiagnostics();
+    pushToast("诊断日志已清空", "info");
+  }
+
   async function addScanPath(path: string) {
     const added = await systemApi.addScanPath(path);
     scanPaths.value = await systemApi.listScanPaths();
@@ -192,7 +247,11 @@ export const useAppStore = defineStore("app", () => {
 
   return {
     initialized,
+    sidebarMode,
     sidebarCollapsed,
+    diagnosticsOpen,
+    diagnostics,
+    loadingDiagnostics,
     settings,
     capabilities,
     watcherStatus,
@@ -210,6 +269,10 @@ export const useAppStore = defineStore("app", () => {
     setVibrancyMode,
     triggerScan,
     toggleWatcherPaused,
+    cycleSidebarMode,
+    setSidebarMode,
+    loadDiagnostics,
+    clearDiagnosticsLogs,
     addScanPath,
     removeScanPath,
     addExclusion,

@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
   Clock,
   FileCode2,
   GitBranch,
   GitCommitHorizontal,
   Layers,
+  Lock,
   Maximize2,
   Minimize2,
   Pin,
+  Plus,
   RefreshCw,
   Sparkles,
   Star,
@@ -22,12 +26,56 @@ import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useTimelineStore } from "@/stores/timeline";
 
+const router = useRouter();
 const repoStore = useRepositoriesStore();
 const timelineStore = useTimelineStore();
 
 const activeTab = ref<"overview" | "commits" | "branches" | "workspace" | "worktrees">(
   "overview"
 );
+const addingTag = ref(false);
+const newTagName = ref("");
+const resizing = ref(false);
+
+function startResize(startEvent: MouseEvent) {
+  startEvent.preventDefault();
+  resizing.value = true;
+  const startX = startEvent.clientX;
+  const startWidth = repoStore.drawerWidth;
+  repoStore.detailExpanded = false;
+
+  const onMove = (e: MouseEvent) => {
+    const delta = startX - e.clientX;
+    repoStore.setDrawerWidth(startWidth + delta);
+  };
+  const onUp = () => {
+    resizing.value = false;
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+  };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+}
+
+onUnmounted(() => {
+  resizing.value = false;
+});
+
+async function submitNewTag() {
+  if (!summary.value) return;
+  const name = newTagName.value.trim();
+  if (!name) return;
+  await repoStore.addTagToRepo(summary.value.id, name);
+  newTagName.value = "";
+  addingTag.value = false;
+}
+
+function openFullPage() {
+  if (!summary.value) return;
+  const id = summary.value.id;
+  repoStore.closeRepoDetail();
+  router.push(`/repositories/${id}`);
+}
 
 const detail = computed(() => repoStore.selectedDetail);
 const summary = computed(() => detail.value?.summary ?? null);
@@ -49,9 +97,19 @@ async function handleGroupChange(e: Event) {
   <Transition name="gp-drawer">
     <aside
       v-if="repoStore.selectedRepoId"
-      class="flex h-full shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-drawer)]"
-      :class="repoStore.detailExpanded ? 'w-[680px] max-w-[70vw]' : 'w-[400px] max-w-[44vw]'"
+      class="relative flex h-full shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-drawer)]"
+      :style="{
+        width: repoStore.detailExpanded ? '680px' : `${repoStore.drawerWidth}px`,
+        maxWidth: repoStore.detailExpanded ? '72vw' : '62vw',
+      }"
     >
+      <!-- Drag Resize Handle -->
+      <div
+        class="absolute inset-y-0 left-0 z-20 w-1.5 cursor-col-resize transition-colors hover:bg-[var(--accent-cobalt)]/50"
+        :class="resizing ? 'bg-[var(--accent-cobalt)]/70' : ''"
+        title="拖拽调整详情面板宽度"
+        @mousedown="startResize"
+      />
       <!-- Top Header -->
       <div class="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3.5">
         <div class="min-w-0 flex-1">
@@ -83,7 +141,15 @@ async function handleGroupChange(e: Event) {
           <button
             type="button"
             class="gp-pressable rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-            :title="repoStore.detailExpanded ? '收起宽度' : '加宽详情面板'"
+            title="在独立详情页打开"
+            @click="openFullPage"
+          >
+            <ArrowUpRight class="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            class="gp-pressable rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            :title="repoStore.detailExpanded ? '恢复默认宽度' : '加宽详情面板'"
             @click="repoStore.detailExpanded = !repoStore.detailExpanded"
           >
             <Minimize2 v-if="repoStore.detailExpanded" class="h-3.5 w-3.5" />
@@ -136,6 +202,14 @@ async function handleGroupChange(e: Event) {
             <Pin class="h-3 w-3" />
             置顶
           </button>
+
+          <span
+            v-if="summary.groupLocked"
+            class="inline-flex items-center gap-0.5 text-[10.5px] text-[var(--text-muted)]"
+            title="手动分组已锁定，不会受自动分类规则覆盖"
+          >
+            <Lock class="h-3 w-3" />
+          </span>
         </div>
 
         <button
@@ -148,6 +222,50 @@ async function handleGroupChange(e: Event) {
           <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': repoStore.fetchingRemote }" />
           {{ repoStore.fetchingRemote ? "检查中..." : "检查远端" }}
         </button>
+
+        <!-- Tags Strip -->
+        <div class="flex w-full flex-wrap items-center gap-1.5 pt-1">
+          <span
+            v-for="t in summary.tags"
+            :key="t.id"
+            class="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-secondary)]"
+          >
+            {{ t.name }}
+            <button
+              type="button"
+              class="text-[var(--text-muted)] hover:text-[var(--accent-crimson)]"
+              title="移除标签"
+              @click="repoStore.removeTagFromRepo(summary.id, t.id)"
+            >
+              ×
+            </button>
+          </span>
+          <div v-if="addingTag" class="inline-flex items-center gap-1">
+            <input
+              v-model="newTagName"
+              type="text"
+              placeholder="标签名..."
+              class="h-5 w-20 rounded border border-[var(--border-strong)] bg-[var(--surface-card)] px-1.5 text-[11px] text-[var(--text-primary)] focus:outline-none"
+              @keydown.enter="submitNewTag"
+              @keydown.esc="addingTag = false"
+            />
+            <button
+              type="button"
+              class="rounded bg-[var(--accent-cobalt)] px-1.5 py-0.5 text-[10px] text-white"
+              @click="submitNewTag"
+            >
+              添加
+            </button>
+          </div>
+          <button
+            v-else
+            type="button"
+            class="inline-flex items-center gap-0.5 rounded-[var(--radius-pill)] border border-dashed border-[var(--border-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            @click="addingTag = true"
+          >
+            <Plus class="h-2.5 w-2.5" /> 标签
+          </button>
+        </div>
       </div>
 
       <!-- 5 Tabs -->

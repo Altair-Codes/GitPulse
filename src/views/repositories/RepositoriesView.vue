@@ -1,19 +1,61 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useVirtualizer } from "@tanstack/vue-virtual";
-import { FolderPlus, Search } from "lucide-vue-next";
+import { FolderPlus, LayoutGrid, List, Search, SlidersHorizontal, Table2 } from "lucide-vue-next";
 import RepoRow from "@/components/repo/RepoRow.vue";
+import RepoTableView, { type TableColumnsConfig } from "@/components/repo/RepoTableView.vue";
+import RepoCardView from "@/components/repo/RepoCardView.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useAppStore } from "@/stores/app";
+import type { RepoListQuery } from "@/types/ipc";
+
+type ViewMode = "table" | "list" | "card";
+
+function loadViewMode(): ViewMode {
+  const saved = typeof localStorage !== "undefined" ? localStorage.getItem("gp-repo-view-mode") : null;
+  if (saved === "table" || saved === "list" || saved === "card") return saved;
+  return "table";
+}
+
+function loadColumnsConfig(): TableColumnsConfig {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem("gp-table-cols") : null;
+    if (raw) return { path: true, tags: true, branch: true, dirty: true, sync: true, fetch: true, time: true, ...JSON.parse(raw) };
+  } catch {
+    // ignore invalid json
+  }
+  return { path: true, tags: true, branch: true, dirty: true, sync: true, fetch: true, time: true };
+}
 
 const appStore = useAppStore();
 const repoStore = useRepositoriesStore();
 
+const viewMode = ref<ViewMode>(loadViewMode());
+const showColMenu = ref(false);
+const columns = ref<TableColumnsConfig>(loadColumnsConfig());
 const scrollContainerRef = ref<HTMLElement | null>(null);
 const searchInput = ref(repoStore.activeQuery.search || "");
 const newGroupName = ref("");
 const addingGroup = ref(false);
+
+function setViewMode(mode: ViewMode) {
+  viewMode.value = mode;
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem("gp-repo-view-mode", mode);
+  }
+}
+
+function toggleColumn(key: keyof TableColumnsConfig) {
+  columns.value[key] = !columns.value[key];
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem("gp-table-cols", JSON.stringify(columns.value));
+  }
+}
+
+function handleSort(sortBy: NonNullable<RepoListQuery["sortBy"]>) {
+  repoStore.loadRepositories({ sortBy });
+}
 
 let searchTimer: number | null = null;
 watch(searchInput, (val) => {
@@ -97,6 +139,22 @@ onMounted(() => {
         </select>
 
         <select
+          :value="repoStore.activeQuery.tagId || ''"
+          class="gp-select max-w-[130px]"
+          @change="
+            (e) =>
+              repoStore.loadRepositories({
+                tagId: (e.target as HTMLSelectElement).value || null,
+              })
+          "
+        >
+          <option value="">全部标签</option>
+          <option v-for="t in repoStore.tags" :key="t.id" :value="t.id">
+            {{ t.name }}
+          </option>
+        </select>
+
+        <select
           :value="repoStore.activeQuery.repoType || 'all'"
           class="gp-select"
           @change="
@@ -151,6 +209,75 @@ onMounted(() => {
           <FolderPlus class="h-3.5 w-3.5" />
           新建分组
         </button>
+
+        <!-- View Mode Switcher -->
+        <div class="flex items-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5">
+          <button
+            type="button"
+            class="rounded-[5px] p-1 transition-colors"
+            :class="viewMode === 'table' ? 'bg-[var(--surface-active)] text-[var(--text-primary)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'"
+            title="紧凑表格视图"
+            @click="setViewMode('table')"
+          >
+            <Table2 class="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            class="rounded-[5px] p-1 transition-colors"
+            :class="viewMode === 'list' ? 'bg-[var(--surface-active)] text-[var(--text-primary)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'"
+            title="紧凑列表视图"
+            @click="setViewMode('list')"
+          >
+            <List class="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            class="rounded-[5px] p-1 transition-colors"
+            :class="viewMode === 'card' ? 'bg-[var(--surface-active)] text-[var(--text-primary)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'"
+            title="卡片网格视图"
+            @click="setViewMode('card')"
+          >
+            <LayoutGrid class="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <!-- Column Config Popover (Table Mode) -->
+        <div v-if="viewMode === 'table'" class="relative">
+          <button
+            type="button"
+            class="gp-pressable inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+            title="配置显示列"
+            @click="showColMenu = !showColMenu"
+          >
+            <SlidersHorizontal class="h-3.5 w-3.5" />
+          </button>
+          <div
+            v-if="showColMenu"
+            class="absolute right-0 top-8 z-30 w-40 rounded-[var(--radius-item)] border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-2 shadow-[var(--shadow-popover)]"
+          >
+            <div class="mb-1 text-[11px] font-medium text-[var(--text-muted)]">表格显示列</div>
+            <label
+              v-for="item in [
+                { key: 'path', label: '仓库路径' },
+                { key: 'tags', label: '分类标签' },
+                { key: 'branch', label: '当前分支' },
+                { key: 'dirty', label: '工作区修改' },
+                { key: 'sync', label: '推送状态' },
+                { key: 'fetch', label: '最近 Fetch' },
+                { key: 'time', label: '更新时间' },
+              ] as const"
+              :key="item.key"
+              class="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[12px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+            >
+              <input
+                type="checkbox"
+                :checked="columns[item.key]"
+                @change="toggleColumn(item.key)"
+              />
+              <span>{{ item.label }}</span>
+            </label>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -174,21 +301,48 @@ onMounted(() => {
       </button>
     </div>
 
-    <!-- Virtualized Repository List (500+ ready) -->
-    <div
-      ref="scrollContainerRef"
-      class="gp-scroll min-h-0 flex-1 px-2 py-1.5"
-    >
+    <!-- Empty State -->
+    <div v-if="!repoStore.loadingList && list.length === 0" class="flex-1 p-4">
       <EmptyState
-        v-if="!repoStore.loadingList && list.length === 0"
         title="没有符合条件的仓库"
         description="尝试切换筛选条件，或重新扫描配置的项目目录。"
         action-label="重新扫描"
         @action="appStore.triggerScan()"
       />
+    </div>
 
+    <!-- Mode 1: Compact Virtualized Table (Default) -->
+    <RepoTableView
+      v-else-if="viewMode === 'table'"
+      class="min-h-0 flex-1"
+      :repositories="list"
+      :selected-repo-id="repoStore.selectedRepoId"
+      :sort-by="repoStore.activeQuery.sortBy"
+      :columns="columns"
+      @select="(r) => repoStore.openRepoDetail(r.id)"
+      @toggle-favorite="(r) => repoStore.toggleFavorite(r)"
+      @toggle-pinned="(r) => repoStore.togglePinned(r)"
+      @sort-change="handleSort"
+    />
+
+    <!-- Mode 2: Card Grid -->
+    <RepoCardView
+      v-else-if="viewMode === 'card'"
+      class="min-h-0 flex-1"
+      :repositories="list"
+      :selected-repo-id="repoStore.selectedRepoId"
+      @select="(r) => repoStore.openRepoDetail(r.id)"
+      @toggle-favorite="(r) => repoStore.toggleFavorite(r)"
+      @toggle-pinned="(r) => repoStore.togglePinned(r)"
+    />
+
+    <!-- Mode 3: Compact Virtualized List -->
+    <div
+      v-else
+      ref="scrollContainerRef"
+      class="gp-scroll min-h-0 flex-1 px-2 py-1.5"
+    >
       <div
-        v-else
         class="relative w-full"
         :style="{ height: `${totalSize}px` }"
       >

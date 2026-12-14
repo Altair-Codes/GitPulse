@@ -268,33 +268,105 @@ fn parse_track_text(track: &str) -> (i64, i64) {
     (ahead, behind)
 }
 
-/// Parse `git log --all -n <limit> --format="COMMIT_START\x1f%H\x1f%h\x1f%an\x1f%ae\x1f%aI\x1f%cI\x1f%s\x1f%D" --numstat`
+pub fn is_generated_or_lock_path(path: &str) -> bool {
+    let normalized = path.replace('\\', "/").to_lowercase();
+    let file_name = normalized.rsplit('/').next().unwrap_or(&normalized);
+    if matches!(
+        file_name,
+        "package-lock.json"
+            | "pnpm-lock.yaml"
+            | "yarn.lock"
+            | "cargo.lock"
+            | "go.sum"
+            | "composer.lock"
+            | "podfile.lock"
+            | "gemfile.lock"
+            | "poetry.lock"
+            | "uv.lock"
+            | "flake.lock"
+    ) {
+        return true;
+    }
+
+    if file_name.contains(".generated.")
+        || file_name.ends_with(".min.js")
+        || file_name.ends_with(".min.css")
+        || file_name.ends_with(".map")
+        || file_name.ends_with(".bundle.js")
+        || file_name.ends_with(".pb.go")
+        || file_name.ends_with(".pb.ts")
+        || file_name.ends_with(".g.dart")
+        || file_name.ends_with(".freezed.dart")
+    {
+        return true;
+    }
+
+    for seg in [
+        "dist/",
+        "build/",
+        "vendor/",
+        "node_modules/",
+        "target/",
+        "generated/",
+        "__generated__/",
+    ] {
+        if normalized.starts_with(seg) || normalized.contains(&format!("/{seg}")) {
+            return true;
+        }
+    }
+
+    false
+}
+
+pub fn recompute_commit_metrics(commit: &mut UpsertCommitInput) {
+    commit.files_changed = commit.files.len() as i64;
+    commit.insertions = commit.files.iter().map(|f| f.insertions).sum();
+    commit.deletions = commit.files.iter().map(|f| f.deletions).sum();
+    let effective_files: Vec<&UpsertCommitFileInput> =
+        commit.files.iter().filter(|f| !f.is_generated).collect();
+    commit.effective_files_changed = effective_files.len() as i64;
+    commit.effective_insertions = effective_files.iter().map(|f| f.insertions).sum();
+    commit.effective_deletions = effective_files.iter().map(|f| f.deletions).sum();
+    commit.is_outlier = (commit.effective_insertions + commit.effective_deletions) > 50_000;
+}
+
+/// Parse `git log --all -n <limit> --format="COMMIT_START\x1f%H\x1f%h\x1f%P\x1f%an\x1f%ae\x1f%aI\x1f%cI\x1f%s\x1f%D" --numstat`
 pub fn parse_commits_with_numstat(stdout: &str) -> Vec<UpsertCommitInput> {
     let mut result = Vec::new();
     let mut current: Option<UpsertCommitInput> = None;
 
     for line in stdout.lines() {
         if let Some(header) = line.strip_prefix("COMMIT_START\x1f") {
-            if let Some(prev) = current.take() {
+            if let Some(mut prev) = current.take() {
+                recompute_commit_metrics(&mut prev);
                 result.push(prev);
             }
             let cols: Vec<&str> = header.split('\x1f').collect();
-            if cols.len() >= 8 {
-                let refs_raw = cols[7].trim();
+            if cols.len() >= 9 {
+                let parent_hashes = cols[2].trim().to_string();
+                let is_merge = parent_hashes.split_whitespace().count() > 1;
+                let refs_raw = cols[8].trim();
                 let branch_hint = extract_branch_from_decorations(refs_raw);
                 current = Some(UpsertCommitInput {
                     commit_hash: cols[0].trim().to_string(),
                     short_hash: cols[1].trim().to_string(),
-                    author_name: cols[2].trim().to_string(),
-                    author_email: cols[3].trim().to_string(),
-                    authored_at: cols[4].trim().to_string(),
-                    committed_at: cols[5].trim().to_string(),
-                    subject: cols[6].trim().to_string(),
+                    parent_hashes,
+                    is_merge,
+                    author_name: cols[3].trim().to_string(),
+                    author_email: cols[4].trim().to_string(),
+                    authored_at: cols[5].trim().to_string(),
+                    committed_at: cols[6].trim().to_string(),
+                    subject: cols[7].trim().to_string(),
                     body: String::new(),
                     branch_hint,
                     files_changed: 0,
                     insertions: 0,
                     deletions: 0,
+                    effective_files_changed: 0,
+                    effective_insertions: 0,
+                    effective_deletions: 0,
+                    is_outlier: false,
+                    origin_kind: "imported".to_string(),
                     source_hint: None,
                     files: Vec::new(),
                 });
@@ -313,20 +385,20 @@ pub fn parse_commits_with_numstat(stdout: &str) -> Vec<UpsertCommitInput> {
                 let ins = parts[0].trim().parse::<i64>().unwrap_or(0);
                 let del = parts[1].trim().parse::<i64>().unwrap_or(0);
                 let path = parts[2].trim().to_string();
-                commit.files_changed += 1;
-                commit.insertions += ins;
-                commit.deletions += del;
+                let is_generated = is_generated_or_lock_path(&path);
                 commit.files.push(UpsertCommitFileInput {
                     file_path: path,
                     status: "M".to_string(),
                     insertions: ins,
                     deletions: del,
+                    is_generated,
                 });
             }
         }
     }
 
-    if let Some(last) = current.take() {
+    if let Some(mut last) = current.take() {
+        recompute_commit_metrics(&mut last);
         result.push(last);
     }
 
@@ -361,11 +433,14 @@ pub fn parse_numstat(stdout: &str) -> Vec<UpsertCommitFileInput> {
         if parts.len() == 3 {
             let ins = parts[0].trim().parse::<i64>().unwrap_or(0);
             let del = parts[1].trim().parse::<i64>().unwrap_or(0);
+            let path = parts[2].trim().to_string();
+            let is_generated = is_generated_or_lock_path(&path);
             files.push(UpsertCommitFileInput {
-                file_path: parts[2].trim().to_string(),
+                file_path: path,
                 status: "M".to_string(),
                 insertions: ins,
                 deletions: del,
+                is_generated,
             });
         }
     }
@@ -573,15 +648,20 @@ worktree /Users/dev/.codex/worktrees/ab12/repo\nHEAD 2222222\nbranch refs/heads/
 
     #[test]
     fn parses_commits_with_numstat_and_reflog() {
-        let log = "COMMIT_START\x1f1111111111111111\x1f1111111\x1fAlice\x1falice@x.com\x1f2026-12-13T10:00:00+08:00\x1f2026-12-13T10:01:00+08:00\x1ffeat: test\x1fHEAD -> main, origin/main\n\
+        let log = "COMMIT_START\x1f1111111111111111\x1f1111111\x1f0000000\x1fAlice\x1falice@x.com\x1f2026-12-13T10:00:00+08:00\x1f2026-12-13T10:01:00+08:00\x1ffeat: test\x1fHEAD -> main, origin/main\n\
 12\t3\tsrc/app.ts\n\
-5\t0\tREADME.md\n";
+5\t0\tREADME.md\n\
+2400\t12\tpackage-lock.json\n";
         let commits = parse_commits_with_numstat(log);
         assert_eq!(commits.len(), 1);
-        assert_eq!(commits[0].files_changed, 2);
-        assert_eq!(commits[0].insertions, 17);
-        assert_eq!(commits[0].deletions, 3);
+        assert!(!commits[0].is_merge);
+        assert_eq!(commits[0].files_changed, 3);
+        assert_eq!(commits[0].insertions, 2417);
+        assert_eq!(commits[0].effective_files_changed, 2);
+        assert_eq!(commits[0].effective_insertions, 17);
+        assert_eq!(commits[0].effective_deletions, 3);
         assert_eq!(commits[0].branch_hint.as_deref(), Some("main"));
+        assert!(commits[0].files[2].is_generated);
 
         let reflog = "1111111\x1fHEAD@{2026-12-13T10:01:00+08:00}\x1fcommit: feat: test\n\
 2222222\x1fHEAD@{2026-12-13T09:50:00+08:00}\x1fcheckout: moving from dev to main\n";

@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import { GitBranch, Pin, Star } from "lucide-vue-next";
+import StatusBadge from "@/components/common/StatusBadge.vue";
+import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
+import { formatRelativeTime } from "@/composables/useRelativeTime";
+import type { RepoSummary } from "@/types/ipc";
+
+defineProps<{
+  repositories: RepoSummary[];
+  selectedRepoId: string | null;
+}>();
+
+const emit = defineEmits<{
+  select: [repo: RepoSummary];
+  toggleFavorite: [repo: RepoSummary];
+  togglePinned: [repo: RepoSummary];
+}>();
+
+function shortenPath(p: string): string {
+  return p.replace(/^\/Users\/[^/]+/, "~");
+}
+</script>
+
+<template>
+  <div class="gp-scroll h-full p-4">
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div
+        v-for="repo in repositories"
+        :key="repo.id"
+        role="button"
+        tabindex="0"
+        class="gp-pressable flex cursor-pointer flex-col justify-between rounded-[var(--radius-card)] border p-3.5 transition-colors"
+        :class="
+          selectedRepoId === repo.id
+            ? 'border-[var(--accent-cobalt)]/60 bg-[var(--surface-active)]'
+            : 'border-[var(--border-subtle)] bg-[var(--surface-card)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]/40'
+        "
+        @click="emit('select', repo)"
+        @keydown.enter="emit('select', repo)"
+      >
+        <div>
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <Pin v-if="repo.isPinned" class="h-3 w-3 shrink-0 text-[var(--accent-pulse)]" />
+                <span class="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
+                  {{ repo.name }}
+                </span>
+              </div>
+              <div class="mt-0.5 truncate font-mono text-[10.5px] text-[var(--text-muted)]">
+                {{ shortenPath(repo.rootPath) }}
+              </div>
+            </div>
+            <StatusBadge :repo="repo" compact />
+          </div>
+
+          <p class="mt-2 line-clamp-2 min-h-[32px] text-[12px] text-[var(--text-secondary)]">
+            {{ repo.status.latestCommitMessage || "暂无最近提交记录" }}
+          </p>
+
+          <div v-if="repo.groupName || repo.tags.length > 0" class="mt-2 flex flex-wrap gap-1">
+            <span
+              v-if="repo.groupName"
+              class="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]"
+            >
+              {{ repo.groupName }}
+            </span>
+            <span
+              v-for="t in repo.tags.slice(0, 3)"
+              :key="t.id"
+              class="rounded border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]"
+            >
+              {{ t.name }}
+            </span>
+          </div>
+        </div>
+
+        <div class="mt-3 flex items-center justify-between border-t border-[var(--border-subtle)]/70 pt-2 text-[11px] text-[var(--text-muted)]">
+          <div class="flex min-w-0 items-center gap-1.5 font-mono">
+            <GitBranch class="h-3 w-3 shrink-0" />
+            <span class="max-w-[130px] truncate text-[var(--text-secondary)]">
+              {{ repo.status.currentBranch || "HEAD" }}
+            </span>
+            <span>({{ repo.branchCount }})</span>
+          </div>
+
+          <div class="flex items-center gap-1.5" @click.stop>
+            <span class="tabular-nums">{{ formatRelativeTime(repo.lastCommitAt || repo.lastActivityAt) }}</span>
+            <button
+              type="button"
+              class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--accent-amber)]"
+              @click="emit('toggleFavorite', repo)"
+            >
+              <Star
+                class="h-3.5 w-3.5"
+                :class="repo.isFavorite ? 'fill-[var(--accent-amber)] text-[var(--accent-amber)]' : ''"
+              />
+            </button>
+            <QuickOpenMenu :repo-path="repo.rootPath" compact />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

@@ -22,6 +22,7 @@ export async function subscribeTauriEvents(router: Router): Promise<() => void> 
         repoStore.loadDashboard(),
         repoStore.loadRepositories(),
         repoStore.loadGroups(),
+        repoStore.loadTags(),
         repoStore.loadPending(),
       ]);
       if (repoStore.selectedRepoId) {

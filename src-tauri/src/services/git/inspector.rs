@@ -4,12 +4,15 @@ use crate::database::repositories::{UpsertRepoInput, UpsertStatusInput};
 use crate::error::AppResult;
 use crate::models::RepoType;
 use crate::services::git::parser::{
-    parse_branches, parse_commits_with_numstat, parse_reflog, parse_status_porcelain_v2,
-    parse_worktrees, to_upsert_worktrees, ParsedStatus,
+    parse_branches, parse_commits_with_numstat, parse_numstat, parse_reflog,
+    parse_status_porcelain_v2, parse_worktrees, recompute_commit_metrics, to_upsert_worktrees,
+    ParsedStatus,
 };
-use crate::services::git::{run_git_checked, run_git_raw, sanitize_remote_url};
+use crate::services::git::{
+    detect_remote_platform, run_git_checked, run_git_raw, sanitize_remote_url,
+};
 use chrono::{DateTime, Utc};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
@@ -148,14 +151,14 @@ pub async fn inspect_repository(
             "log",
             "--all",
             "-n",
-            "30",
-            "--format=COMMIT_START%x1f%H%x1f%h%x1f%an%x1f%ae%x1f%aI%x1f%cI%x1f%s%x1f%D",
+            "40",
+            "--format=COMMIT_START%x1f%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%cI%x1f%s%x1f%D",
             "--numstat",
         ],
         12,
     )
     .await?;
-    let commits = if commits_out.status_code == 0 {
+    let mut commits = if commits_out.status_code == 0 {
         parse_commits_with_numstat(&commits_out.stdout_lossy())
     } else {
         if !is_bare {
@@ -163,6 +166,33 @@ pub async fn inspect_repository(
         }
         Vec::new()
     };
+
+    // Enrich first 10 merge commits with first-parent numstat so Merge commits aren't falsely 0/+0/-0
+    let mut merge_diff_budget = 10usize;
+    for commit in &mut commits {
+        if commit.is_merge && commit.files.is_empty() && merge_diff_budget > 0 {
+            merge_diff_budget -= 1;
+            if let Ok(dt_out) = run_git_raw(
+                &root_path,
+                &[
+                    "diff-tree",
+                    "--no-commit-id",
+                    "--numstat",
+                    "-r",
+                    "--first-parent",
+                    &commit.commit_hash,
+                ],
+                6,
+            )
+            .await
+            {
+                if dt_out.status_code == 0 {
+                    commit.files = parse_numstat(&dt_out.stdout_lossy());
+                    recompute_commit_metrics(commit);
+                }
+            }
+        }
+    }
 
     if is_bare && parsed_status.current_branch.is_none() {
         if let Some(head_branch) = branches.iter().find(|b| b.is_current && !b.is_remote) {
@@ -207,6 +237,61 @@ pub async fn inspect_repository(
     } else {
         Vec::new()
     };
+
+    // Classify commit origin (local_unpushed | remote_fetched | local_synced | imported)
+    let unpushed_hashes: HashSet<String> = if !commits.is_empty() {
+        match run_git_raw(
+            &root_path,
+            &["rev-list", "--branches", "--not", "--remotes", "--max-count=80"],
+            6,
+        )
+        .await
+        {
+            Ok(out) if out.status_code == 0 => out
+                .stdout_lossy()
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect(),
+            _ => HashSet::new(),
+        }
+    } else {
+        HashSet::new()
+    };
+
+    let mut local_reflog_hashes: HashSet<String> = HashSet::new();
+    let mut remote_reflog_hashes: HashSet<String> = HashSet::new();
+    for ev in &events {
+        if let Some(ref oid) = ev.commit_hash {
+            let lower = ev.summary.to_lowercase();
+            if lower.starts_with("pull")
+                || lower.starts_with("fetch")
+                || lower.contains("fast-forward")
+                || (lower.starts_with("merge ") && lower.contains('/'))
+            {
+                remote_reflog_hashes.insert(oid.clone());
+            } else if ev.event_type == "commit"
+                || ev.event_type == "amend"
+                || lower.starts_with("cherry-pick")
+            {
+                local_reflog_hashes.insert(oid.clone());
+            }
+        }
+    }
+
+    for commit in &mut commits {
+        commit.origin_kind = if unpushed_hashes.contains(&commit.commit_hash) {
+            "local_unpushed".to_string()
+        } else if remote_reflog_hashes.contains(&commit.commit_hash) {
+            "remote_fetched".to_string()
+        } else if local_reflog_hashes.contains(&commit.commit_hash) {
+            "local_synced".to_string()
+        } else {
+            "imported".to_string()
+        };
+    }
+
+    let remote_platform = detect_remote_platform(remote_url_sanitized.as_deref());
 
     // Operation state flags
     let is_merging = git_dir.join("MERGE_HEAD").exists();
@@ -264,6 +349,7 @@ pub async fn inspect_repository(
             common_git_dir: common_git_dir.to_string_lossy().to_string(),
             repo_type,
             remote_url_sanitized,
+            remote_platform,
             is_accessible: true,
             access_error: None,
             last_commit_at,

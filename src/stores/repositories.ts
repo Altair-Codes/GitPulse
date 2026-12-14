@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { repositoriesApi } from "@/api/repositories";
+import { classificationApi } from "@/api/classification";
 import { watcherApi } from "@/api/watcher";
 import { pushToast } from "@/composables/useToast";
 import type {
@@ -10,7 +11,16 @@ import type {
   RepoGroup,
   RepoListQuery,
   RepoSummary,
+  RepoTag,
 } from "@/types/ipc";
+
+function loadInitialDrawerWidth(): number {
+  const raw = typeof localStorage !== "undefined" ? Number(localStorage.getItem("gp-drawer-width")) : NaN;
+  if (!Number.isNaN(raw) && raw >= 360 && raw <= 760) {
+    return raw;
+  }
+  return 420;
+}
 
 export const useRepositoriesStore = defineStore("repositories", () => {
   const dashboard = ref<DashboardSummary>({
@@ -24,11 +34,13 @@ export const useRepositoriesStore = defineStore("repositories", () => {
   });
   const repositories = ref<RepoSummary[]>([]);
   const groups = ref<RepoGroup[]>([]);
+  const tags = ref<RepoTag[]>([]);
   const pending = ref<PendingOverview>({ dirty: [], unpushed: [], anomalies: [] });
 
   const selectedRepoId = ref<string | null>(null);
   const selectedDetail = ref<RepoDetail | null>(null);
   const detailExpanded = ref(false);
+  const drawerWidth = ref<number>(loadInitialDrawerWidth());
   const loadingList = ref(false);
   const loadingDetail = ref(false);
   const fetchingRemote = ref(false);
@@ -36,6 +48,7 @@ export const useRepositoriesStore = defineStore("repositories", () => {
   const activeQuery = ref<RepoListQuery>({
     search: "",
     groupId: null,
+    tagId: null,
     statusFilter: "all",
     repoType: "all",
     sortBy: "last_commit_at",
@@ -47,6 +60,18 @@ export const useRepositoriesStore = defineStore("repositories", () => {
 
   async function loadGroups() {
     groups.value = await repositoriesApi.listGroups();
+  }
+
+  async function loadTags() {
+    tags.value = await classificationApi.listTags();
+  }
+
+  function setDrawerWidth(w: number) {
+    const clamped = Math.max(360, Math.min(760, Math.round(w)));
+    drawerWidth.value = clamped;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("gp-drawer-width", String(clamped));
+    }
   }
 
   async function loadRepositories(patch?: Partial<RepoListQuery>) {
@@ -141,6 +166,50 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     return created;
   }
 
+  async function refreshSingleRepo(repoId: string) {
+    const detail = await repositoriesApi.refreshRepository(repoId);
+    if (selectedRepoId.value === repoId) {
+      selectedDetail.value = detail;
+    }
+    await Promise.all([loadDashboard(), loadRepositories(), loadPending()]);
+    return detail;
+  }
+
+  async function fetchSingleRepo(repoId: string) {
+    if (fetchingRemote.value) return;
+    fetchingRemote.value = true;
+    try {
+      const res = await repositoriesApi.manualFetchRepository(repoId);
+      if (res.success) {
+        pushToast("远端状态已更新", "success", res.message);
+        await refreshSingleRepo(repoId);
+      } else {
+        pushToast("远端检查未完成", "warning", res.message);
+      }
+      return res;
+    } finally {
+      fetchingRemote.value = false;
+    }
+  }
+
+  async function addTagToRepo(repoId: string, name: string, color = "cobalt") {
+    const updated = await classificationApi.addRepositoryTag(repoId, name, color);
+    if (selectedDetail.value?.summary.id === repoId) {
+      selectedDetail.value.summary.tags = updated;
+    }
+    await Promise.all([loadTags(), loadRepositories(), loadDashboard()]);
+    return updated;
+  }
+
+  async function removeTagFromRepo(repoId: string, tagId: string) {
+    const updated = await classificationApi.removeRepositoryTag(repoId, tagId);
+    if (selectedDetail.value?.summary.id === repoId) {
+      selectedDetail.value.summary.tags = updated;
+    }
+    await Promise.all([loadTags(), loadRepositories(), loadDashboard()]);
+    return updated;
+  }
+
   async function deleteGroup(groupId: string) {
     await repositoriesApi.deleteGroup(groupId);
     await Promise.all([loadGroups(), loadRepositories()]);
@@ -150,22 +219,30 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     dashboard,
     repositories,
     groups,
+    tags,
     pending,
     selectedRepoId,
     selectedDetail,
     detailExpanded,
+    drawerWidth,
     loadingList,
     loadingDetail,
     fetchingRemote,
     activeQuery,
     loadDashboard,
     loadGroups,
+    loadTags,
     loadRepositories,
     loadPending,
     openRepoDetail,
     closeRepoDetail,
     refreshSelectedRepo,
     manualFetchSelectedRepo,
+    refreshSingleRepo,
+    fetchSingleRepo,
+    addTagToRepo,
+    removeTagFromRepo,
+    setDrawerWidth,
     toggleFavorite,
     togglePinned,
     assignGroup,

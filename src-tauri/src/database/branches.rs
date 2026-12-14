@@ -260,7 +260,11 @@ impl Database {
         })
     }
 
-    pub fn list_worktree_groups(&self, repo_id: Option<&str>) -> AppResult<Vec<WorktreeGroup>> {
+    pub fn list_worktree_groups(
+        &self,
+        repo_id: Option<&str>,
+        only_extra: bool,
+    ) -> AppResult<Vec<WorktreeGroup>> {
         self.with_conn(|conn| {
             let mut sql = String::from(
                 "SELECT w.id, w.repository_id, r.name, w.common_git_dir, w.worktree_path, w.branch,
@@ -319,7 +323,11 @@ impl Database {
                     .push(item);
             }
 
-            Ok(groups.into_values().collect())
+            let mut values: Vec<WorktreeGroup> = groups.into_values().collect();
+            if only_extra && repo_id.is_none() {
+                values.retain(|g| g.items.iter().any(|w| !w.is_main));
+            }
+            Ok(values)
         })
     }
 }

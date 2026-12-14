@@ -4,8 +4,30 @@ pub mod parser;
 use crate::error::{AppError, AppResult};
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::process::Command;
+
+static ACTIVE_GIT_PROCESSES: AtomicUsize = AtomicUsize::new(0);
+
+pub fn active_git_process_count() -> usize {
+    ACTIVE_GIT_PROCESSES.load(Ordering::Relaxed)
+}
+
+struct ActiveProcessGuard;
+
+impl ActiveProcessGuard {
+    fn enter() -> Self {
+        ACTIVE_GIT_PROCESSES.fetch_add(1, Ordering::Relaxed);
+        Self
+    }
+}
+
+impl Drop for ActiveProcessGuard {
+    fn drop(&mut self) {
+        ACTIVE_GIT_PROCESSES.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct GitOutput {
@@ -21,6 +43,7 @@ impl GitOutput {
 }
 
 pub async fn run_git_raw(cwd: &Path, args: &[&str], timeout_secs: u64) -> AppResult<GitOutput> {
+    let _active_guard = ActiveProcessGuard::enter();
     let mut cmd = Command::new("git");
     cmd.current_dir(cwd)
         .args(args)
@@ -107,6 +130,22 @@ pub fn sanitize_remote_url(raw: &str) -> String {
         }
     }
     trimmed.to_string()
+}
+
+pub fn detect_remote_platform(sanitized_url: Option<&str>) -> Option<String> {
+    let url = sanitized_url?.trim().to_lowercase();
+    if url.is_empty() {
+        return None;
+    }
+    if url.contains("github.com") {
+        Some("github".to_string())
+    } else if url.contains("gitee.com") {
+        Some("gitee".to_string())
+    } else if url.contains("gitlab") {
+        Some("gitlab".to_string())
+    } else {
+        Some("private".to_string())
+    }
 }
 
 #[cfg(test)]

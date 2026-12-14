@@ -16,13 +16,16 @@ export const useTimelineStore = defineStore("timeline", () => {
   const events = ref<GitEventItem[]>([]);
   const loading = ref(false);
 
-  const mode = ref<"all" | "unpushed" | "events">("all");
+  const mode = ref<"all" | "local" | "unpushed" | "remote" | "events">("all");
+  const excludeMerges = ref(false);
   const query = ref<TimelineQuery>({
     search: "",
     repositoryId: null,
     branch: null,
     author: null,
     onlyLocalUnpushed: false,
+    originKind: null,
+    excludeMerges: false,
     rangeDays: 30,
     limit: 50,
     offset: 0,
@@ -38,9 +41,19 @@ export const useTimelineStore = defineStore("timeline", () => {
       if (reset) {
         query.value.offset = 0;
       }
+      const originKind =
+        mode.value === "local"
+          ? "local"
+          : mode.value === "unpushed"
+            ? "local_unpushed"
+            : mode.value === "remote"
+              ? "remote_fetched"
+              : null;
       const page = await commitsApi.listCommits({
         ...query.value,
         onlyLocalUnpushed: mode.value === "unpushed",
+        originKind,
+        excludeMerges: excludeMerges.value,
       });
       if (reset) {
         commits.value = page.items;
@@ -104,6 +117,7 @@ export const useTimelineStore = defineStore("timeline", () => {
     events,
     loading,
     mode,
+    excludeMerges,
     query,
     selectedCommitDetail,
     selectedDiff,

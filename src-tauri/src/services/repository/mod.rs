@@ -14,6 +14,7 @@ use crate::services::notification::NotificationService;
 use crate::services::scanner::discover_repositories_in_paths;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter};
@@ -24,6 +25,7 @@ pub struct RepositoryCoordinator {
     pub db: Database,
     pub notifier: Arc<NotificationService>,
     repo_locks: Arc<Mutex<std::collections::HashMap<String, Arc<Mutex<()>>>>>,
+    last_scan_duration_ms: Arc<AtomicU64>,
 }
 
 impl RepositoryCoordinator {
@@ -32,7 +34,12 @@ impl RepositoryCoordinator {
             db,
             notifier,
             repo_locks: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            last_scan_duration_ms: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    pub fn last_scan_duration_ms(&self) -> u64 {
+        self.last_scan_duration_ms.load(Ordering::Relaxed)
     }
 
     async fn lock_for_path(&self, path: &str) -> Arc<Mutex<()>> {
@@ -56,18 +63,23 @@ impl RepositoryCoordinator {
 
         let prev_summary = self
             .db
-            .list_repositories(&crate::models::RepoListQuery {
-                search: None,
-                group_id: None,
-                status_filter: None,
-                repo_type: None,
-                sort_by: None,
-                limit: Some(2000),
-            })
+            .get_repository_summary_by_path(&key)
             .ok()
-            .and_then(|list| list.into_iter().find(|r| r.root_path == key));
+            .flatten();
 
-        let snapshot = inspect_repository(path, hint_type).await?;
+        let snapshot = match inspect_repository(path, hint_type).await {
+            Ok(s) => s,
+            Err(err) => {
+                let _ = self.db.append_diagnostic_log(
+                    "warn",
+                    "git",
+                    prev_summary.as_ref().map(|r| r.id.as_str()),
+                    &format!("仓库状态采集失败 ({key}): {err}"),
+                    None,
+                );
+                return Err(err);
+            }
+        };
         let repo_name = snapshot.repo.name.clone();
         let common_git_dir = snapshot.repo.common_git_dir.clone();
         let branch_now = snapshot.status.current_branch.clone();
@@ -190,6 +202,8 @@ impl RepositoryCoordinator {
                 branch: None,
                 author: None,
                 only_local_unpushed: None,
+                origin_kind: None,
+                exclude_merges: None,
                 range_days: None,
                 limit: Some(40),
                 offset: Some(0),
@@ -322,6 +336,19 @@ impl RepositoryCoordinator {
         }
 
         let marked_missing = self.db.mark_missing_repositories(&active_paths)?;
+        let elapsed_ms = start.elapsed().as_millis() as u64;
+        self.last_scan_duration_ms
+            .store(elapsed_ms, Ordering::Relaxed);
+        let _ = self.db.append_diagnostic_log(
+            "info",
+            "scan",
+            None,
+            &format!(
+                "完成全量扫描：发现 {} 个仓库（遍历 {} 个目录，跳过受限 {} 个，标记离线 {} 个）",
+                total_found, discovery.scanned_dirs, discovery.skipped_inaccessible, marked_missing
+            ),
+            Some(elapsed_ms as i64),
+        );
 
         if let Some(handle) = app {
             let _ = handle.emit(
@@ -348,7 +375,7 @@ impl RepositoryCoordinator {
             discovered_repos: total_found,
             skipped_inaccessible: discovery.skipped_inaccessible,
             marked_missing,
-            duration_ms: start.elapsed().as_millis() as u64,
+            duration_ms: elapsed_ms,
         })
     }
 
@@ -558,12 +585,20 @@ mod tests {
                 branch: None,
                 author: None,
                 only_local_unpushed: None,
+                origin_kind: None,
+                exclude_merges: None,
                 range_days: None,
                 limit: Some(10),
                 offset: Some(0),
             })
             .unwrap();
         assert_eq!(timeline.total, 1);
+        assert_eq!(timeline.items[0].origin_kind, "local_unpushed");
+
+        let only_groups = db.list_worktree_groups(None, true).unwrap();
+        assert!(only_groups.is_empty());
+        let all_groups = db.list_worktree_groups(None, false).unwrap();
+        assert_eq!(all_groups.len(), 1);
 
         let diff = coord
             .get_commit_file_diff(&repo.id, &timeline.items[0].commit_hash, Some("hello.txt"))

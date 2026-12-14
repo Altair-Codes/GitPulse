@@ -45,6 +45,119 @@ pub struct WorkspaceFileItem {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RepoTag {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub source: String, // manual | auto
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassificationRule {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub priority: i64,
+    pub match_type: String, // path_contains | name_regex | remote_contains | marker_file
+    pub pattern: String,
+    pub target_group_id: Option<String>,
+    pub target_tag_name: Option<String>,
+    pub target_tag_color: String,
+    pub is_builtin: bool,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassificationRuleInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub enabled: bool,
+    pub priority: i64,
+    pub match_type: String,
+    pub pattern: String,
+    pub target_group_id: Option<String>,
+    pub target_tag_name: Option<String>,
+    pub target_tag_color: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassificationPreviewItem {
+    pub repository_id: String,
+    pub repository_name: String,
+    pub root_path: String,
+    pub current_group_id: Option<String>,
+    pub current_group_name: Option<String>,
+    pub proposed_group_id: Option<String>,
+    pub proposed_group_name: Option<String>,
+    pub group_locked: bool,
+    pub group_skipped_by_lock: bool,
+    pub current_tags: Vec<RepoTag>,
+    pub proposed_tags: Vec<String>,
+    pub matched_rule_names: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassificationPreview {
+    pub total_repositories: usize,
+    pub will_update_groups: usize,
+    pub locked_group_skips: usize,
+    pub will_update_tags: usize,
+    pub items: Vec<ClassificationPreviewItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassificationApplyResult {
+    pub updated_groups: usize,
+    pub updated_tags: usize,
+    pub skipped_locked: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticLogItem {
+    pub id: String,
+    pub level: String,
+    pub category: String,
+    pub repository_id: Option<String>,
+    pub repository_name: Option<String>,
+    pub message: String,
+    pub duration_ms: Option<i64>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FailedRepoInfo {
+    pub id: String,
+    pub name: String,
+    pub root_path: String,
+    pub is_missing: bool,
+    pub is_accessible: bool,
+    pub access_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticsSnapshot {
+    pub paused: bool,
+    pub total_watched_git: usize,
+    pub active_workspace_watches: usize,
+    pub active_git_processes: usize,
+    pub last_sync_at: Option<String>,
+    pub last_scan_duration_ms: u64,
+    pub db_size_bytes: u64,
+    pub total_repositories: i64,
+    pub failed_repositories: Vec<FailedRepoInfo>,
+    pub recent_logs: Vec<DiagnosticLogItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RepoGroup {
     pub id: String,
     pub name: String,
@@ -90,8 +203,10 @@ pub struct RepoSummary {
     pub common_git_dir: String,
     pub repo_type: RepoType,
     pub remote_url_sanitized: Option<String>,
+    pub remote_platform: Option<String>,
     pub group_id: Option<String>,
     pub group_name: Option<String>,
+    pub group_locked: bool,
     pub is_favorite: bool,
     pub is_pinned: bool,
     pub is_missing: bool,
@@ -105,6 +220,7 @@ pub struct RepoSummary {
     pub status: RepoStatus,
     pub worktree_count: i64,
     pub branch_count: i64,
+    pub tags: Vec<RepoTag>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -145,6 +261,13 @@ pub struct CommitItem {
     pub insertions: i64,
     pub deletions: i64,
     pub source_hint: Option<String>,
+    pub parent_hashes: String,
+    pub is_merge: bool,
+    pub origin_kind: String,
+    pub effective_files_changed: i64,
+    pub effective_insertions: i64,
+    pub effective_deletions: i64,
+    pub is_outlier: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -156,6 +279,7 @@ pub struct CommitFileItem {
     pub status: String,
     pub insertions: i64,
     pub deletions: i64,
+    pub is_generated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -242,6 +366,7 @@ pub struct DashboardSummary {
 pub struct RepoListQuery {
     pub search: Option<String>,
     pub group_id: Option<String>,
+    pub tag_id: Option<String>,
     pub status_filter: Option<String>, // all | dirty | unpushed | anomaly | favorite | missing
     pub repo_type: Option<String>,
     pub sort_by: Option<String>,       // last_commit_at | last_activity_at | last_modified_at | name
@@ -256,6 +381,8 @@ pub struct TimelineQuery {
     pub branch: Option<String>,
     pub author: Option<String>,
     pub only_local_unpushed: Option<bool>,
+    pub origin_kind: Option<String>, // all | local | local_unpushed | remote_fetched | imported
+    pub exclude_merges: Option<bool>,
     pub range_days: Option<i64>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
@@ -294,12 +421,28 @@ pub struct PendingOverview {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct NamedCount {
+    pub name: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeatmapDayPoint {
+    pub date: String,
+    pub commits: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DailyCommitPoint {
     pub date: String,
     pub commits: i64,
     pub files_changed: i64,
     pub insertions: i64,
     pub deletions: i64,
+    pub effective_insertions: i64,
+    pub effective_deletions: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -311,6 +454,8 @@ pub struct RepoActivityStat {
     pub files_changed: i64,
     pub insertions: i64,
     pub deletions: i64,
+    pub effective_insertions: i64,
+    pub effective_deletions: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -322,6 +467,17 @@ pub struct StatisticsSummary {
     pub total_files_changed: i64,
     pub total_insertions: i64,
     pub total_deletions: i64,
+    pub effective_files_changed: i64,
+    pub effective_insertions: i64,
+    pub effective_deletions: i64,
+    pub effective_net_lines: i64,
+    pub raw_insertions: i64,
+    pub raw_deletions: i64,
+    pub outlier_commit_count: i64,
+    pub merge_commit_count: i64,
+    pub commit_type_breakdown: Vec<NamedCount>,
+    pub origin_breakdown: Vec<NamedCount>,
+    pub heatmap_series: Vec<HeatmapDayPoint>,
     pub daily_series: Vec<DailyCommitPoint>,
     pub top_repositories: Vec<RepoActivityStat>,
 }

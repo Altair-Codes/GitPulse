@@ -1,18 +1,22 @@
 pub mod branches;
+pub mod classification;
 pub mod commits;
+pub mod diagnostics;
 pub mod repositories;
 pub mod settings;
 
 use crate::error::AppResult;
 use rusqlite::Connection;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 const MIGRATION_0001: &str = include_str!("../../migrations/0001_init.sql");
+const MIGRATION_0002: &str = include_str!("../../migrations/0002_v2_foundation.sql");
 
 #[derive(Clone)]
 pub struct Database {
     conn: Arc<Mutex<Connection>>,
+    db_path: Option<PathBuf>,
 }
 
 impl Database {
@@ -23,6 +27,7 @@ impl Database {
         let conn = Connection::open(path)?;
         let db = Self {
             conn: Arc::new(Mutex::new(conn)),
+            db_path: Some(path.to_path_buf()),
         };
         db.configure_pragmas()?;
         db.run_migrations()?;
@@ -33,10 +38,23 @@ impl Database {
         let conn = Connection::open_in_memory()?;
         let db = Self {
             conn: Arc::new(Mutex::new(conn)),
+            db_path: None,
         };
         db.configure_pragmas()?;
         db.run_migrations()?;
         Ok(db)
+    }
+
+    pub fn db_size_bytes(&self) -> u64 {
+        let Some(ref main_path) = self.db_path else {
+            return 0;
+        };
+        let mut total = std::fs::metadata(main_path).map(|m| m.len()).unwrap_or(0);
+        for suffix in ["-wal", "-shm"] {
+            let sidecar = PathBuf::from(format!("{}{}", main_path.to_string_lossy(), suffix));
+            total += std::fs::metadata(&sidecar).map(|m| m.len()).unwrap_or(0);
+        }
+        total
     }
 
     fn configure_pragmas(&self) -> AppResult<()> {
@@ -56,28 +74,32 @@ impl Database {
     }
 
     fn run_migrations(&self) -> AppResult<()> {
+        let migrations: &[(i64, &str)] = &[(1, MIGRATION_0001), (2, MIGRATION_0002)];
         let mut conn = self.conn.lock().map_err(|_| {
             crate::error::AppError::Internal("数据库连接锁已损坏".to_string())
         })?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);",
         )?;
-        let already_applied: bool = conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = 1)",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(false);
 
-        if !already_applied {
-            let tx = conn.transaction()?;
-            tx.execute_batch(MIGRATION_0001)?;
-            tx.execute(
-                "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (1, ?1)",
-                [chrono::Utc::now().to_rfc3339()],
-            )?;
-            tx.commit()?;
+        for &(version, sql) in migrations {
+            let already_applied: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?1)",
+                    [version],
+                    |row| row.get(0),
+                )
+                .unwrap_or(false);
+
+            if !already_applied {
+                let tx = conn.transaction()?;
+                tx.execute_batch(sql)?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                    rusqlite::params![version, chrono::Utc::now().to_rfc3339()],
+                )?;
+                tx.commit()?;
+            }
         }
         Ok(())
     }
@@ -111,7 +133,48 @@ mod tests {
                 Ok(c)
             })
             .expect("count tables");
-        // 13 core tables + schema_migrations
-        assert_eq!(count, 14);
+        // 13 core tables + 4 v2 tables (tags, repository_tags, classification_rules, diagnostic_logs) + schema_migrations
+        assert_eq!(count, 18);
+    }
+
+    #[test]
+    fn migration_0001_to_0002_preserves_existing_repos_and_locks_manual_groups() {
+        let conn = Connection::open_in_memory().unwrap();
+        let db = Database {
+            conn: Arc::new(Mutex::new(conn)),
+            db_path: None,
+        };
+        db.configure_pragmas().unwrap();
+        db.with_conn(|c| {
+            c.execute_batch(MIGRATION_0001)?;
+            c.execute(
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (1, '2026-01-01T00:00:00Z')",
+                [],
+            )?;
+            c.execute(
+                "INSERT INTO repositories (
+                   id, name, root_path, git_dir, common_git_dir, repo_type, group_id,
+                   last_scanned_at, created_at, updated_at
+                 ) VALUES ('r1', 'legacy-repo', '/tmp/legacy-repo', '/tmp/legacy-repo/.git', '/tmp/legacy-repo/.git', 'normal', 'grp-work', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        db.run_migrations().unwrap();
+
+        let (group_id, locked): (Option<String>, i64) = db
+            .with_conn(|c| {
+                let row = c.query_row(
+                    "SELECT group_id, group_locked FROM repositories WHERE id = 'r1'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
+                Ok(row)
+            })
+            .unwrap();
+        assert_eq!(group_id.as_deref(), Some("grp-work"));
+        assert_eq!(locked, 1);
     }
 }

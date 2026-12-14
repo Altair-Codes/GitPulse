@@ -17,7 +17,7 @@ onMounted(() => {
 <template>
   <div class="gp-scroll h-full w-full">
     <div class="mx-auto max-w-[1160px] space-y-4 p-5">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-[14px] font-semibold text-[var(--text-primary)]">
           Git Worktree 多工作区总览
@@ -26,13 +26,22 @@ onMounted(() => {
           自动关联同一共享 `.git` 仓库的独立工作区，识别 Codex / Claude Code / Antigravity 等工具创建的并行分支目录
         </p>
       </div>
+
+      <label class="inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]">
+        <input
+          v-model="branchStore.onlyExtraWorktrees"
+          type="checkbox"
+          @change="branchStore.loadWorktrees()"
+        />
+        <span>仅看含附加 Worktree 的项目</span>
+      </label>
     </div>
 
     <EmptyState
       v-if="!branchStore.loadingWorktrees && branchStore.worktreeGroups.length === 0"
       :icon="Layers"
-      title="暂未发现 Worktree 数据"
-      description="扫描仓库后，主工作区和独立附加 Worktree 会在此按仓库聚合展示。"
+      :title="branchStore.onlyExtraWorktrees ? '当前没有检测到附加 Worktree' : '暂未发现 Worktree 数据'"
+      :description="branchStore.onlyExtraWorktrees ? '所有已纳管仓库目前仅有一个主工作区。如有 AI 创建了并行工作区，重新扫描即可自动关联；或取消勾选上方开关查看主工作区。' : '扫描仓库后，主工作区和独立附加 Worktree 会在此按仓库聚合展示。'"
     />
 
     <div v-else class="space-y-4">

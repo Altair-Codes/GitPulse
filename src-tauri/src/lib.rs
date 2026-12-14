@@ -163,6 +163,16 @@ pub fn run() {
             commands::system::add_scan_exclusion,
             commands::system::toggle_scan_exclusion,
             commands::system::complete_onboarding,
+            commands::classification::list_classification_rules,
+            commands::classification::save_classification_rule,
+            commands::classification::delete_classification_rule,
+            commands::classification::preview_classification_rules,
+            commands::classification::apply_classification_rules,
+            commands::classification::list_tags,
+            commands::classification::add_repository_tag,
+            commands::classification::remove_repository_tag,
+            commands::diagnostics::get_diagnostics_snapshot,
+            commands::diagnostics::clear_diagnostic_logs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GitPulse");

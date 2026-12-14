@@ -18,6 +18,7 @@ onMounted(async () => {
     repoStore.loadDashboard(),
     repoStore.loadRepositories(),
     repoStore.loadGroups(),
+    repoStore.loadTags(),
     repoStore.loadPending(),
   ]);
   cleanupEvents = await subscribeTauriEvents(router);

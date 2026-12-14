@@ -2,7 +2,7 @@ use crate::database::Database;
 use crate::error::{AppError, AppResult};
 use crate::models::{
     DashboardSummary, PendingOverview, RepoGroup, RepoListQuery, RepoStatus, RepoSummary,
-    RepoType, WorkspaceFileItem,
+    RepoTag, RepoType, WorkspaceFileItem,
 };
 use chrono::Utc;
 use rusqlite::{params, OptionalExtension, Row};
@@ -16,6 +16,7 @@ pub struct UpsertRepoInput {
     pub common_git_dir: String,
     pub repo_type: RepoType,
     pub remote_url_sanitized: Option<String>,
+    pub remote_platform: Option<String>,
     pub is_accessible: bool,
     pub access_error: Option<String>,
     pub last_commit_at: Option<String>,
@@ -43,6 +44,27 @@ pub struct UpsertStatusInput {
     pub latest_commit_message: Option<String>,
     pub latest_commit_author: Option<String>,
     pub workspace_items: Vec<WorkspaceFileItem>,
+}
+
+fn parse_tags_concat(raw: &str) -> Vec<RepoTag> {
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    raw.split('\x1e')
+        .filter_map(|entry| {
+            let parts: Vec<&str> = entry.split('\x1f').collect();
+            if parts.len() >= 4 {
+                Some(RepoTag {
+                    id: parts[0].to_string(),
+                    name: parts[1].to_string(),
+                    color: parts[2].to_string(),
+                    source: parts[3].to_string(),
+                })
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 fn map_repo_summary(row: &Row<'_>) -> rusqlite::Result<RepoSummary> {
@@ -75,6 +97,8 @@ fn map_repo_summary(row: &Row<'_>) -> rusqlite::Result<RepoSummary> {
         updated_at: row.get(36)?,
     };
 
+    let tags_raw: String = row.get(42)?;
+
     Ok(RepoSummary {
         id: repo_id,
         name: row.get(1)?,
@@ -83,8 +107,10 @@ fn map_repo_summary(row: &Row<'_>) -> rusqlite::Result<RepoSummary> {
         common_git_dir: row.get(4)?,
         repo_type: RepoType::from_str(&repo_type_str),
         remote_url_sanitized: row.get(6)?,
+        remote_platform: row.get(41)?,
         group_id: row.get(7)?,
         group_name: row.get(8)?,
+        group_locked: row.get::<_, i64>(40)? != 0,
         is_favorite: row.get::<_, i64>(9)? != 0,
         is_pinned: row.get::<_, i64>(10)? != 0,
         is_missing: row.get::<_, i64>(11)? != 0,
@@ -97,6 +123,7 @@ fn map_repo_summary(row: &Row<'_>) -> rusqlite::Result<RepoSummary> {
         watch_tier: row.get(37)?,
         worktree_count: row.get(38)?,
         branch_count: row.get(39)?,
+        tags: parse_tags_concat(&tags_raw),
         status,
     })
 }
@@ -116,7 +143,15 @@ SELECT
   COALESCE(s.workspace_items_json, '[]'), COALESCE(s.updated_at, r.updated_at),
   COALESCE(w.watch_tier, 'git_only'),
   (SELECT COUNT(*) FROM worktrees wt WHERE wt.common_git_dir = r.common_git_dir),
-  (SELECT COUNT(*) FROM branches b WHERE b.repository_id = r.id AND b.is_remote = 0)
+  (SELECT COUNT(*) FROM branches b WHERE b.repository_id = r.id AND b.is_remote = 0),
+  COALESCE(r.group_locked, 0),
+  r.remote_platform,
+  COALESCE((
+    SELECT GROUP_CONCAT(t.id || char(31) || t.name || char(31) || t.color || char(31) || rt.source, char(30))
+    FROM repository_tags rt
+    JOIN tags t ON t.id = rt.tag_id
+    WHERE rt.repository_id = r.id
+  ), '')
 FROM repositories r
 LEFT JOIN repository_groups g ON r.group_id = g.id
 LEFT JOIN repository_status s ON r.id = s.repository_id
@@ -147,16 +182,17 @@ impl Database {
                 "
                 INSERT INTO repositories (
                   id, name, root_path, git_dir, common_git_dir, repo_type,
-                  remote_url_sanitized, is_missing, is_accessible, access_error,
+                  remote_url_sanitized, remote_platform, is_missing, is_accessible, access_error,
                   last_commit_at, last_activity_at, last_modified_at,
                   last_scanned_at, created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?13)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12, ?13, ?14, ?14, ?14)
                 ON CONFLICT(root_path) DO UPDATE SET
                   name = excluded.name,
                   git_dir = excluded.git_dir,
                   common_git_dir = excluded.common_git_dir,
                   repo_type = excluded.repo_type,
                   remote_url_sanitized = COALESCE(excluded.remote_url_sanitized, repositories.remote_url_sanitized),
+                  remote_platform = COALESCE(excluded.remote_platform, repositories.remote_platform),
                   is_missing = 0,
                   is_accessible = excluded.is_accessible,
                   access_error = excluded.access_error,
@@ -182,6 +218,7 @@ impl Database {
                     repo.common_git_dir,
                     repo.repo_type.as_str(),
                     repo.remote_url_sanitized,
+                    repo.remote_platform,
                     if repo.is_accessible { 1 } else { 0 },
                     repo.access_error,
                     repo.last_commit_at,
@@ -299,6 +336,11 @@ impl Database {
         })
     }
 
+    pub fn get_repository_summary_by_path(&self, root_path: &str) -> AppResult<Option<RepoSummary>> {
+        let sql = format!("{REPO_SELECT_BASE} WHERE r.root_path = ?1");
+        self.with_conn(|conn| Ok(conn.query_row(&sql, [root_path], map_repo_summary).optional()?))
+    }
+
     pub fn get_all_repo_paths(&self) -> AppResult<Vec<(String, String, String, String, bool, bool)>> {
         // (id, root_path, git_dir, common_git_dir, is_pinned, is_favorite)
         self.with_conn(|conn| {
@@ -374,6 +416,14 @@ impl Database {
             let idx = args.len() + 1;
             conditions.push(format!("r.group_id = ?{idx}"));
             args.push(rusqlite::types::Value::Text(group_id.to_string()));
+        }
+
+        if let Some(tag_id) = query.tag_id.as_deref().filter(|s| !s.is_empty()) {
+            let idx = args.len() + 1;
+            conditions.push(format!(
+                "EXISTS (SELECT 1 FROM repository_tags rt WHERE rt.repository_id = r.id AND rt.tag_id = ?{idx})"
+            ));
+            args.push(rusqlite::types::Value::Text(tag_id.to_string()));
         }
 
         if let Some(repo_type) = query.repo_type.as_deref().filter(|s| !s.is_empty() && *s != "all") {
@@ -492,6 +542,7 @@ impl Database {
                 let recent_repositories = self.list_repositories(&RepoListQuery {
                     search: None,
                     group_id: None,
+                    tag_id: None,
                     status_filter: None,
                     repo_type: None,
                     sort_by: Some("last_activity_at".to_string()),
@@ -514,6 +565,7 @@ impl Database {
         let dirty = self.list_repositories(&RepoListQuery {
             search: None,
             group_id: None,
+            tag_id: None,
             status_filter: Some("dirty".to_string()),
             repo_type: None,
             sort_by: Some("last_modified_at".to_string()),
@@ -522,6 +574,7 @@ impl Database {
         let unpushed = self.list_repositories(&RepoListQuery {
             search: None,
             group_id: None,
+            tag_id: None,
             status_filter: Some("unpushed".to_string()),
             repo_type: None,
             sort_by: Some("last_commit_at".to_string()),
@@ -530,6 +583,7 @@ impl Database {
         let anomalies = self.list_repositories(&RepoListQuery {
             search: None,
             group_id: None,
+            tag_id: None,
             status_filter: Some("anomaly".to_string()),
             repo_type: None,
             sort_by: Some("last_activity_at".to_string()),
@@ -566,10 +620,11 @@ impl Database {
 
     pub fn set_repository_group(&self, repo_id: &str, group_id: Option<&str>) -> AppResult<()> {
         let now = Utc::now().to_rfc3339();
+        let locked = if group_id.is_some() { 1 } else { 0 };
         self.with_conn(|conn| {
             conn.execute(
-                "UPDATE repositories SET group_id = ?1, updated_at = ?2 WHERE id = ?3",
-                params![group_id, now, repo_id],
+                "UPDATE repositories SET group_id = ?1, group_locked = ?2, updated_at = ?3 WHERE id = ?4",
+                params![group_id, locked, now, repo_id],
             )?;
             Ok(())
         })

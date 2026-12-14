@@ -1,20 +1,124 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import * as echarts from "echarts";
+import { Copy } from "lucide-vue-next";
 import { useTheme } from "@/composables/useTheme";
+import { pushToast } from "@/composables/useToast";
 import { useStatisticsStore } from "@/stores/statistics";
 import { useRepositoriesStore } from "@/stores/repositories";
+import type { HeatmapDayPoint } from "@/types/ipc";
 
 const statsStore = useStatisticsStore();
 const repoStore = useRepositoriesStore();
 const { resolvedTheme } = useTheme();
 
 const chartEl = ref<HTMLElement | null>(null);
+const useRawScope = ref(false);
 let chartInstance: echarts.ECharts | null = null;
 
 const maxProjectCommits = computed(() =>
   Math.max(1, ...statsStore.summary.topRepositories.map((r) => r.commits))
 );
+
+const displayFiles = computed(() =>
+  useRawScope.value
+    ? statsStore.summary.totalFilesChanged
+    : statsStore.summary.effectiveFilesChanged
+);
+
+const displayInsertions = computed(() =>
+  useRawScope.value
+    ? statsStore.summary.rawInsertions
+    : statsStore.summary.effectiveInsertions
+);
+
+const displayDeletions = computed(() =>
+  useRawScope.value
+    ? statsStore.summary.rawDeletions
+    : statsStore.summary.effectiveDeletions
+);
+
+const displayNetLines = computed(
+  () => displayInsertions.value - displayDeletions.value
+);
+
+const totalTypeCount = computed(() =>
+  Math.max(
+    1,
+    statsStore.summary.commitTypeBreakdown.reduce((acc, item) => acc + item.count, 0)
+  )
+);
+
+const totalOriginCount = computed(() =>
+  Math.max(
+    1,
+    statsStore.summary.originBreakdown.reduce((acc, item) => acc + item.count, 0)
+  )
+);
+
+const heatmapColumns = computed(() => {
+  const series = statsStore.summary.heatmapSeries;
+  if (!series.length) return [];
+  const firstDay = new Date(`${series[0].date}T00:00:00`).getDay();
+  const padded: (HeatmapDayPoint | null)[] = [
+    ...Array.from({ length: firstDay }, () => null),
+    ...series,
+  ];
+  const cols: (HeatmapDayPoint | null)[][] = [];
+  for (let i = 0; i < padded.length; i += 7) {
+    const slice = padded.slice(i, i + 7);
+    while (slice.length < 7) slice.push(null);
+    cols.push(slice);
+  }
+  return cols;
+});
+
+function heatColor(commits: number): string {
+  if (commits <= 0) return "var(--surface-subtle)";
+  if (commits <= 2) return "color-mix(in oklch, var(--accent-pulse) 32%, var(--surface-subtle))";
+  if (commits <= 5) return "color-mix(in oklch, var(--accent-pulse) 58%, var(--surface-subtle))";
+  if (commits <= 9) return "color-mix(in oklch, var(--accent-pulse) 80%, var(--surface-subtle))";
+  return "var(--accent-pulse)";
+}
+
+function originLabel(name: string): string {
+  switch (name) {
+    case "local_unpushed":
+      return "本地未推送";
+    case "local_synced":
+      return "本地提交（已同步）";
+    case "remote_fetched":
+      return "远程引入";
+    default:
+      return "历史扫描导入";
+  }
+}
+
+async function copyMarkdownBrief() {
+  const s = statsStore.summary;
+  const lines = [
+    `# GitPulse 开发活动简报（最近 ${s.days} 天）`,
+    "",
+    `- **活跃项目**：${s.activeProjects} 个`,
+    `- **去重提交次数**：${s.totalCommits} 次`,
+    `- **有效代码变动**：+${s.effectiveInsertions} / −${s.effectiveDeletions}（净变动 ${s.effectiveNetLines >= 0 ? `+${s.effectiveNetLines}` : s.effectiveNetLines}，已过滤 lock/生成文件与 ${s.outlierCommitCount} 个异常大提交）`,
+    "",
+    "## 活跃项目分布",
+    ...s.topRepositories.map(
+      (r) =>
+        `- **${r.repositoryName}**：${r.commits} 次提交（有效 +${r.effectiveInsertions} / −${r.effectiveDeletions}）`
+    ),
+    "",
+    "## 提交类型分布",
+    ...s.commitTypeBreakdown.map((t) => `- ${t.name}: ${t.count}`),
+  ];
+  try {
+    await navigator.clipboard.writeText(lines.join("\n"));
+    pushToast("Markdown 开发简报已复制到剪贴板", "success");
+  } catch (err) {
+    pushToast("复制简报失败", "error", String(err));
+  }
+}
 
 function renderChart() {
   if (!chartEl.value) return;
@@ -94,32 +198,63 @@ onUnmounted(() => {
 <template>
   <div class="gp-scroll h-full w-full">
     <div class="mx-auto max-w-[1120px] space-y-5 p-5">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-[14px] font-semibold text-[var(--text-primary)]">开发活动统计</h2>
+        <h2 class="text-[14px] font-semibold text-[var(--text-primary)]">开发活动分析中心</h2>
         <p class="text-[12px] text-[var(--text-secondary)]">
-          已按仓库 ID + Commit Hash 自动去重，不会因多分支共用提交重复计数
+          按共享仓库 (`common_git_dir` + `commit_hash`) 自动去重；默认展示过滤 lock/生成文件与异常大提交后的有效代码变动
         </p>
       </div>
 
-      <div class="flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5 text-[11.5px]">
+          <button
+            type="button"
+            class="rounded-[var(--radius-pill)] px-2.5 py-1 font-medium"
+            :class="!useRawScope ? 'bg-[var(--surface-active)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'"
+            @click="useRawScope = false"
+          >
+            有效代码口径
+          </button>
+          <button
+            type="button"
+            class="rounded-[var(--radius-pill)] px-2.5 py-1 font-medium"
+            :class="useRawScope ? 'bg-[var(--surface-active)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'"
+            @click="useRawScope = true"
+          >
+            原始全量
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5">
+          <button
+            v-for="d in [
+              { val: 1, label: '今日' },
+              { val: 7, label: '7 天' },
+              { val: 30, label: '30 天' },
+              { val: 90, label: '90 天' },
+            ]"
+            :key="d.val"
+            type="button"
+            class="gp-pressable rounded-[var(--radius-pill)] px-2.5 py-1 text-[12px] font-medium"
+            :class="
+              statsStore.days === d.val
+                ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            "
+            @click="statsStore.load(d.val)"
+          >
+            {{ d.label }}
+          </button>
+        </div>
+
         <button
-          v-for="d in [
-            { val: 1, label: '今日' },
-            { val: 7, label: '最近 7 天' },
-            { val: 30, label: '最近 30 天' },
-          ]"
-          :key="d.val"
           type="button"
-          class="gp-pressable rounded-[var(--radius-pill)] px-2.5 py-1 text-[12px] font-medium"
-          :class="
-            statsStore.days === d.val
-              ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          "
-          @click="statsStore.load(d.val)"
+          class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+          @click="copyMarkdownBrief"
         >
-          {{ d.label }}
+          <Copy class="h-3.5 w-3.5" />
+          导出 Markdown 简报
         </button>
       </div>
     </div>
@@ -133,33 +268,117 @@ onUnmounted(() => {
         </div>
       </div>
       <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-        <div class="text-[12px] text-[var(--text-secondary)]">提交次数</div>
+        <div class="text-[12px] text-[var(--text-secondary)]">去重提交次数</div>
         <div class="mt-1.5 font-mono text-[24px] font-semibold tabular-nums text-[var(--accent-cobalt)]">
           {{ statsStore.summary.totalCommits }}
         </div>
-      </div>
-      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-        <div class="text-[12px] text-[var(--text-secondary)]">变更文件</div>
-        <div class="mt-1.5 font-mono text-[24px] font-semibold tabular-nums text-[var(--text-primary)]">
-          {{ statsStore.summary.totalFilesChanged }}
+        <div class="mt-1 text-[11px] text-[var(--text-muted)]">
+          含 Merge {{ statsStore.summary.mergeCommitCount }} · 异常大提交 {{ statsStore.summary.outlierCommitCount }}
         </div>
       </div>
       <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-        <div class="text-[12px] text-[var(--text-secondary)]">代码净变动</div>
+        <div class="text-[12px] text-[var(--text-secondary)]">
+          {{ useRawScope ? "变更文件（全量）" : "有效变更文件" }}
+        </div>
+        <div class="mt-1.5 font-mono text-[24px] font-semibold tabular-nums text-[var(--text-primary)]">
+          {{ displayFiles }}
+        </div>
+      </div>
+      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+        <div class="text-[12px] text-[var(--text-secondary)]">
+          {{ useRawScope ? "原始增删量" : "有效代码增删量" }}
+        </div>
         <div class="mt-1.5 flex items-baseline gap-2 font-mono text-[18px] font-semibold tabular-nums">
-          <span class="text-[var(--accent-pulse)]">+{{ statsStore.summary.totalInsertions }}</span>
-          <span class="text-[var(--accent-crimson)]">−{{ statsStore.summary.totalDeletions }}</span>
+          <span class="text-[var(--accent-pulse)]">+{{ displayInsertions }}</span>
+          <span class="text-[var(--accent-crimson)]">−{{ displayDeletions }}</span>
+        </div>
+        <div class="mt-1 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+          净变动：{{ displayNetLines >= 0 ? `+${displayNetLines}` : displayNetLines }}
         </div>
       </div>
     </div>
+
+    <!-- 365-Day Heatmap -->
+    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <div class="mb-3 flex items-center justify-between">
+        <h3 class="text-[13px] font-semibold text-[var(--text-primary)]">最近一年提交热力图</h3>
+        <div class="flex items-center gap-1.5 text-[10.5px] text-[var(--text-muted)]">
+          <span>少</span>
+          <span class="h-2.5 w-2.5 rounded-[2px]" :style="{ backgroundColor: heatColor(0) }" />
+          <span class="h-2.5 w-2.5 rounded-[2px]" :style="{ backgroundColor: heatColor(1) }" />
+          <span class="h-2.5 w-2.5 rounded-[2px]" :style="{ backgroundColor: heatColor(4) }" />
+          <span class="h-2.5 w-2.5 rounded-[2px]" :style="{ backgroundColor: heatColor(7) }" />
+          <span class="h-2.5 w-2.5 rounded-[2px]" :style="{ backgroundColor: heatColor(12) }" />
+          <span>多</span>
+        </div>
+      </div>
+      <div class="overflow-x-auto pb-1">
+        <div class="inline-flex gap-[3px]">
+          <div v-for="(col, ci) in heatmapColumns" :key="ci" class="flex flex-col gap-[3px]">
+            <div
+              v-for="(cell, ri) in col"
+              :key="ri"
+              class="h-[11px] w-[11px] rounded-[2px]"
+              :style="{ backgroundColor: cell ? heatColor(cell.commits) : 'transparent' }"
+              :title="cell ? `${cell.date}：${cell.commits} 次提交` : undefined"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- Trend Bar Chart -->
     <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
       <h3 class="mb-2 text-[13px] font-semibold text-[var(--text-primary)]">
         提交频率趋势
       </h3>
-      <div ref="chartEl" class="h-[260px] w-full" />
+      <div ref="chartEl" class="h-[240px] w-full" />
     </section>
+
+    <!-- Type & Origin Breakdown -->
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+        <h3 class="mb-3 text-[13px] font-semibold text-[var(--text-primary)]">Commit 类型分布</h3>
+        <div v-if="statsStore.summary.commitTypeBreakdown.length === 0" class="py-4 text-center text-[12px] text-[var(--text-muted)]">
+          暂无数据
+        </div>
+        <div v-else class="space-y-2.5">
+          <div v-for="t in statsStore.summary.commitTypeBreakdown" :key="t.name" class="flex items-center gap-3 text-[12px]">
+            <span class="w-16 shrink-0 font-mono text-[var(--text-primary)]">{{ t.name }}</span>
+            <div class="h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+              <div
+                class="h-full rounded-full bg-[var(--accent-pulse)]"
+                :style="{ width: `${Math.max(3, (t.count / totalTypeCount) * 100)}%` }"
+              />
+            </div>
+            <span class="w-16 shrink-0 text-right font-mono tabular-nums text-[var(--text-secondary)]">
+              {{ t.count }} ({{ Math.round((t.count / totalTypeCount) * 100) }}%)
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+        <h3 class="mb-3 text-[13px] font-semibold text-[var(--text-primary)]">提交来源分布</h3>
+        <div v-if="statsStore.summary.originBreakdown.length === 0" class="py-4 text-center text-[12px] text-[var(--text-muted)]">
+          暂无数据
+        </div>
+        <div v-else class="space-y-2.5">
+          <div v-for="o in statsStore.summary.originBreakdown" :key="o.name" class="flex items-center gap-3 text-[12px]">
+            <span class="w-32 shrink-0 text-[var(--text-primary)]">{{ originLabel(o.name) }}</span>
+            <div class="h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+              <div
+                class="h-full rounded-full bg-[var(--accent-cobalt)]"
+                :style="{ width: `${Math.max(3, (o.count / totalOriginCount) * 100)}%` }"
+              />
+            </div>
+            <span class="w-16 shrink-0 text-right font-mono tabular-nums text-[var(--text-secondary)]">
+              {{ o.count }} 次
+            </span>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <!-- Project Distribution -->
     <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
@@ -177,7 +396,7 @@ onUnmounted(() => {
           class="flex w-full items-center gap-3 text-left hover:opacity-90"
           @click="repoStore.openRepoDetail(item.repositoryId)"
         >
-          <span class="w-36 shrink-0 truncate text-[12.5px] font-medium text-[var(--text-primary)]">
+          <span class="w-40 shrink-0 truncate text-[12.5px] font-medium text-[var(--text-primary)]">
             {{ item.repositoryName }}
           </span>
           <div class="h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface-subtle)]">
@@ -186,8 +405,8 @@ onUnmounted(() => {
               :style="{ width: `${Math.max(4, (item.commits / maxProjectCommits) * 100)}%` }"
             />
           </div>
-          <span class="w-16 shrink-0 text-right font-mono tabular-nums text-[12px] text-[var(--text-secondary)]">
-            {{ item.commits }} 次
+          <span class="w-36 shrink-0 text-right font-mono tabular-nums text-[11.5px] text-[var(--text-secondary)]">
+            {{ item.commits }} 次 · +{{ useRawScope ? item.insertions : item.effectiveInsertions }}
           </span>
         </button>
       </div>

@@ -20,6 +20,7 @@ import {
 } from "lucide-vue-next";
 import ThemeToggle from "@/components/common/ThemeToggle.vue";
 import CommandPalette from "@/components/common/CommandPalette.vue";
+import DiagnosticsModal from "@/components/common/DiagnosticsModal.vue";
 import ToastHost from "@/components/common/ToastHost.vue";
 import RepoDetailDrawer from "@/components/repo/RepoDetailDrawer.vue";
 import OnboardingWizard from "@/components/onboarding/OnboardingWizard.vue";
@@ -81,8 +82,15 @@ const navItems = computed(() => [
 const pageTitle = computed(() => {
   const found = navItems.value.find((n) => n.path === route.path);
   if (found) return found.label;
+  if (route.path.startsWith("/repositories/")) return "仓库详情";
   if (route.path === "/settings") return "偏好设置";
   return "GitPulse";
+});
+
+const sidebarWidthClass = computed(() => {
+  if (appStore.sidebarMode === "icon") return "w-[52px]";
+  if (appStore.sidebarMode === "compact") return "w-[164px]";
+  return "w-[216px]";
 });
 
 function navigateToGroup(groupId: string) {
@@ -112,7 +120,7 @@ onUnmounted(() => {
     <aside
       class="flex h-full shrink-0 flex-col border-r border-[var(--border-subtle)] transition-[width] duration-200 ease-out"
       :class="[
-        appStore.sidebarCollapsed ? 'w-[64px]' : 'w-[224px]',
+        sidebarWidthClass,
         vibrancyActive
           ? 'bg-[var(--surface-sidebar-vibrancy)]'
           : 'bg-[var(--surface-sidebar)]',
@@ -128,8 +136,8 @@ onUnmounted(() => {
           v-if="isMac && !appStore.sidebarCollapsed"
           type="button"
           class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-          title="折叠侧边栏"
-          @click="appStore.sidebarCollapsed = true"
+          title="切换侧栏宽度（完整 / 紧凑 / 纯图标）"
+          @click="appStore.cycleSidebarMode()"
         >
           <PanelLeftClose class="h-3.5 w-3.5" />
         </button>
@@ -155,8 +163,8 @@ onUnmounted(() => {
           v-if="appStore.sidebarCollapsed || !isMac"
           type="button"
           class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-          :title="appStore.sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
-          @click="appStore.sidebarCollapsed = !appStore.sidebarCollapsed"
+          title="切换侧栏宽度（完整 / 紧凑 / 纯图标）"
+          @click="appStore.cycleSidebarMode()"
         >
           <PanelLeftOpen v-if="appStore.sidebarCollapsed" class="h-3.5 w-3.5" />
           <PanelLeftClose v-else class="h-3.5 w-3.5" />
@@ -327,9 +335,14 @@ onUnmounted(() => {
           <RepoDetailDrawer />
         </div>
 
-        <!-- Bottom Telemetry Status Bar -->
+        <!-- Bottom Telemetry Status Bar (Click to open diagnostics) -->
         <footer class="flex h-7 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 px-4 text-[11px] tabular-nums text-[var(--text-muted)]">
-          <div class="flex items-center gap-3">
+          <button
+            type="button"
+            class="flex items-center gap-3 rounded px-1 py-0.5 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            title="点击查看监听与性能诊断详情"
+            @click="appStore.diagnosticsOpen = true"
+          >
             <span class="inline-flex items-center gap-1.5">
               <span
                 class="h-2 w-2 rounded-full"
@@ -356,16 +369,22 @@ onUnmounted(() => {
             >
               macOS 毛玻璃已开启
             </span>
-          </div>
+          </button>
 
-          <div>
+          <button
+            type="button"
+            class="rounded px-1.5 py-0.5 hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            title="点击查看扫描与同步诊断"
+            @click="appStore.diagnosticsOpen = true"
+          >
             最近同步：{{ formatRelativeTime(appStore.watcherStatus.lastSyncAt) }}
-          </div>
+          </button>
         </footer>
       </div>
     </div>
 
     <CommandPalette />
+    <DiagnosticsModal />
     <OnboardingWizard />
     <ToastHost />
   </div>
