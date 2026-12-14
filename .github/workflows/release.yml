@@ -57,6 +57,12 @@ jobs:
       - name: Build macOS DMG
         env:
           CI: "true"
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: npm run tauri -- build --target ${{ matrix.target }} --bundles dmg
 
       - name: Stage macOS artifact
@@ -152,3 +158,9 @@ jobs:
         with:
           files: dist-artifacts/*
           generate_release_notes: true
+          body: |
+            ### 安装提示（macOS 未公证版本）
+            若通过浏览器下载 DMG 并将 `GitPulse.app` 拖入「应用程序」后，首次打开提示 **“已损坏，无法打开”**（因暂未接入 Apple Developer ID 公证，浏览器下载会附加 `com.apple.quarantine` 隔离属性），可在终端执行以下命令移除隔离属性后重新打开：
+            ```bash
+            xattr -cr /Applications/GitPulse.app
+            ```

@@ -29,6 +29,23 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri dev
 ```
 
+## 安装与发布说明
+
+### macOS 未公证版本首次打开提示「已损坏」
+
+若直接从 GitHub Releases 下载未经过 Apple 公证（Notarization）的 `.dmg`，浏览器会为应用附加 `com.apple.quarantine` 隔离属性，在 Apple Silicon Mac 上可能弹出「“GitPulse.app”已损坏，无法打开」。将应用拖入「应用程序」后，在终端执行一次以下命令即可正常打开：
+
+```bash
+xattr -cr /Applications/GitPulse.app
+```
+
+### GitHub Actions 自动签名与公证（可选）
+
+`.github/workflows/release.yml` 已预留苹果签名与公证环境变量，在仓库 `Settings -> Secrets and variables -> Actions` 配置以下 Secrets 即可自动启用正式签名与公证（未配置时默认回退为 `-` ad-hoc 签名）：
+
+- `APPLE_CERTIFICATE` / `APPLE_CERTIFICATE_PASSWORD` / `APPLE_SIGNING_IDENTITY`
+- `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID`
+
 ## 相关文档
 
 - [系统架构说明](docs/architecture.md)

@@ -170,6 +170,7 @@ pub fn detect_default_scan_paths() -> Vec<SuggestedScanPath> {
 
 pub fn which_binary(name: &str) -> Option<String> {
     let path_var = std::env::var_os("PATH")?;
+    #[allow(unused_mut)]
     let mut dirs_to_search: Vec<PathBuf> = std::env::split_paths(&path_var).collect();
 
     #[cfg(target_os = "macos")]

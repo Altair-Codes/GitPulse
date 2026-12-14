@@ -279,19 +279,16 @@ impl WatcherEngine {
                         let Some(raw_changed_path) = maybe_path else { break; };
                         let changed_path = crate::platform::normalize_path(&raw_changed_path);
 
-                        // Ignore noisy build/dependency directories unless inside `.git`
-                        if should_ignore_changed_path(&changed_path, &exclusions_arc) {
-                            continue;
-                        }
-
-                        // Match affected repositories (may match both worktree & common git dir)
+                        // Match affected repositories first, then apply exclusion filtering ONLY to relative paths
                         let matched: Vec<WatchedTarget> = targets
                             .iter()
                             .filter(|t| {
-                                path_starts_with(&changed_path, &t.git_dir)
-                                    || path_starts_with(&changed_path, &t.common_git_dir)
-                                    || (tier2_ids.contains(&t.repo_id)
-                                        && path_starts_with(&changed_path, &t.root_path))
+                                matches_watched_target(
+                                    t,
+                                    &changed_path,
+                                    tier2_ids.contains(&t.repo_id),
+                                    &exclusions_arc,
+                                )
                             })
                             .cloned()
                             .collect();
@@ -349,29 +346,49 @@ impl WatcherEngine {
     }
 }
 
-fn path_starts_with(path: &Path, base: &Path) -> bool {
+fn strip_path_prefix(path: &Path, base: &Path) -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        let p = path.to_string_lossy().to_lowercase();
-        let b = base.to_string_lossy().to_lowercase();
-        p == b || p.starts_with(&format!("{b}\\")) || p.starts_with(&format!("{b}/"))
+        let p_str = path.to_string_lossy();
+        let b_str = base.to_string_lossy();
+        let p_lower = p_str.to_lowercase();
+        let b_lower = b_str.to_lowercase().trim_end_matches(['\\', '/']).to_string();
+        if p_lower == b_lower {
+            return Some(PathBuf::new());
+        }
+        let rest_len = if p_lower.starts_with(&format!("{b_lower}\\"))
+            || p_lower.starts_with(&format!("{b_lower}/"))
+        {
+            b_lower.len() + 1
+        } else {
+            return None;
+        };
+        Some(PathBuf::from(&p_str[rest_len..]))
     }
     #[cfg(not(windows))]
     {
-        path.starts_with(base)
+        path.strip_prefix(base).ok().map(Path::to_path_buf)
     }
 }
 
-fn should_ignore_changed_path(path: &Path, exclusions: &HashSet<String>) -> bool {
+fn is_git_lock_only(rel_git_path: &Path) -> bool {
+    rel_git_path.components().any(|comp| {
+        comp.as_os_str()
+            .to_string_lossy()
+            .to_lowercase()
+            .ends_with(".lock")
+    })
+}
+
+fn should_ignore_relative_workspace_path(rel_path: &Path, exclusions: &HashSet<String>) -> bool {
     let mut inside_git = false;
-    for comp in path.components() {
+    for comp in rel_path.components() {
         let name = comp.as_os_str().to_string_lossy().to_lowercase();
         if name == ".git" {
             inside_git = true;
             continue;
         }
         if inside_git {
-            // Allow `.git` metadata changes, ignore lock files to avoid churn
             if name.ends_with(".lock") {
                 return true;
             }
@@ -381,6 +398,27 @@ fn should_ignore_changed_path(path: &Path, exclusions: &HashSet<String>) -> bool
             return true;
         }
     }
+    false
+}
+
+fn matches_watched_target(
+    target: &WatchedTarget,
+    changed_path: &Path,
+    is_tier2: bool,
+    exclusions: &HashSet<String>,
+) -> bool {
+    if let Some(rel_git) = strip_path_prefix(changed_path, &target.git_dir)
+        .or_else(|| strip_path_prefix(changed_path, &target.common_git_dir))
+    {
+        return !is_git_lock_only(&rel_git);
+    }
+
+    if is_tier2 {
+        if let Some(rel_ws) = strip_path_prefix(changed_path, &target.root_path) {
+            return !should_ignore_relative_workspace_path(&rel_ws, exclusions);
+        }
+    }
+
     false
 }
 
@@ -448,5 +486,47 @@ mod tests {
         }
         assert!(detected, "WatcherEngine should detect workspace edit and update SQLite");
         watcher.set_paused(true, None).await;
+    }
+
+    #[test]
+    fn ignores_only_relative_exclusions_not_ancestor_dirs() {
+        let target = WatchedTarget {
+            repo_id: "r1".to_string(),
+            root_path: PathBuf::from("/Users/dev/AppData/Local/Temp/my-repo"),
+            git_dir: PathBuf::from("/Users/dev/AppData/Local/Temp/my-repo/.git"),
+            common_git_dir: PathBuf::from("/Users/dev/AppData/Local/Temp/my-repo/.git"),
+        };
+        let mut exclusions = HashSet::new();
+        exclusions.insert("appdata".to_string());
+        exclusions.insert("node_modules".to_string());
+        exclusions.insert("build".to_string());
+
+        // File inside repo under ancestor "AppData" must NOT be ignored
+        assert!(matches_watched_target(
+            &target,
+            Path::new("/Users/dev/AppData/Local/Temp/my-repo/src/main.rs"),
+            true,
+            &exclusions
+        ));
+        // node_modules inside repo MUST be ignored
+        assert!(!matches_watched_target(
+            &target,
+            Path::new("/Users/dev/AppData/Local/Temp/my-repo/node_modules/pkg/index.js"),
+            true,
+            &exclusions
+        ));
+        // .git metadata change allowed, .git/*.lock ignored
+        assert!(matches_watched_target(
+            &target,
+            Path::new("/Users/dev/AppData/Local/Temp/my-repo/.git/HEAD"),
+            false,
+            &exclusions
+        ));
+        assert!(!matches_watched_target(
+            &target,
+            Path::new("/Users/dev/AppData/Local/Temp/my-repo/.git/index.lock"),
+            false,
+            &exclusions
+        ));
     }
 }
