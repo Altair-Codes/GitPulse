@@ -14,6 +14,7 @@ const emit = defineEmits<{
   select: [repo: RepoSummary];
   toggleFavorite: [repo: RepoSummary];
   togglePinned: [repo: RepoSummary];
+  contextmenu: [event: MouseEvent, repo: RepoSummary];
 }>();
 
 function shortenPath(p: string): string {
@@ -36,6 +37,7 @@ function shortenPath(p: string): string {
             : 'border-[var(--border-subtle)] bg-[var(--surface-card)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]/40'
         "
         @click="emit('select', repo)"
+        @contextmenu.prevent="emit('contextmenu', $event, repo)"
         @keydown.enter="emit('select', repo)"
       >
         <div>
@@ -44,11 +46,11 @@ function shortenPath(p: string): string {
               <div class="flex items-center gap-1.5">
                 <Pin v-if="repo.isPinned" class="h-3 w-3 shrink-0 text-[var(--accent-pulse)]" />
                 <span class="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
-                  {{ repo.name }}
+                  {{ repo.customName || repo.name }}
                 </span>
               </div>
               <div class="mt-0.5 truncate font-mono text-[10.5px] text-[var(--text-muted)]">
-                {{ shortenPath(repo.rootPath) }}
+                {{ repo.customName ? `${repo.name} · ` : "" }}{{ shortenPath(repo.rootPath) }}
               </div>
             </div>
             <StatusBadge :repo="repo" compact />

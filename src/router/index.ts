@@ -12,6 +12,7 @@ const router = createRouter({
     { path: "/pending", name: "pending", component: () => import("@/views/pending/PendingView.vue") },
     { path: "/statistics", name: "statistics", component: () => import("@/views/statistics/StatisticsView.vue") },
     { path: "/safety", name: "safety", component: () => import("@/views/safety/SafetyCenterView.vue") },
+    { path: "/stashes", name: "stashes", component: () => import("@/views/stashes/StashesView.vue") },
     { path: "/history", name: "history", component: () => import("@/views/history/OperationHistoryView.vue") },
     { path: "/settings", name: "settings", component: () => import("@/views/settings/SettingsView.vue") },
   ],

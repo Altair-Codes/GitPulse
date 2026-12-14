@@ -98,10 +98,12 @@ fn map_repo_summary(row: &Row<'_>) -> rusqlite::Result<RepoSummary> {
     };
 
     let tags_raw: String = row.get(42)?;
+    let custom_name: Option<String> = row.get(43)?;
 
     Ok(RepoSummary {
         id: repo_id,
         name: row.get(1)?,
+        custom_name,
         root_path: row.get(2)?,
         git_dir: row.get(3)?,
         common_git_dir: row.get(4)?,
@@ -151,7 +153,8 @@ SELECT
     FROM repository_tags rt
     JOIN tags t ON t.id = rt.tag_id
     WHERE rt.repository_id = r.id
-  ), '')
+  ), ''),
+  r.custom_name
 FROM repositories r
 LEFT JOIN repository_groups g ON r.group_id = g.id
 LEFT JOIN repository_status s ON r.id = s.repository_id
@@ -444,7 +447,7 @@ impl Database {
             let pattern = format!("%{}%", search.to_lowercase());
             let idx = args.len() + 1;
             conditions.push(format!(
-                "(LOWER(r.name) LIKE ?{idx} OR LOWER(r.root_path) LIKE ?{idx} OR LOWER(COALESCE(s.current_branch, '')) LIKE ?{idx} OR LOWER(COALESCE(s.latest_commit_message, '')) LIKE ?{idx})"
+                "(LOWER(r.name) LIKE ?{idx} OR LOWER(COALESCE(r.custom_name, '')) LIKE ?{idx} OR LOWER(r.root_path) LIKE ?{idx} OR LOWER(COALESCE(s.current_branch, '')) LIKE ?{idx} OR LOWER(COALESCE(s.latest_commit_message, '')) LIKE ?{idx})"
             ));
             args.push(rusqlite::types::Value::Text(pattern));
         }
@@ -495,7 +498,7 @@ impl Database {
             Some("last_modified_at") => {
                 " ORDER BY r.is_pinned DESC, COALESCE(r.last_modified_at, r.last_activity_at, r.updated_at) DESC"
             }
-            Some("name") => " ORDER BY r.is_pinned DESC, LOWER(r.name) ASC",
+            Some("name") => " ORDER BY r.is_pinned DESC, LOWER(COALESCE(r.custom_name, r.name)) ASC",
             _ => {
                 " ORDER BY r.is_pinned DESC, COALESCE(r.last_commit_at, r.last_activity_at, r.updated_at) DESC"
             }
@@ -651,6 +654,28 @@ impl Database {
                 "UPDATE repositories SET is_pinned = ?1, updated_at = ?2 WHERE id = ?3",
                 params![if is_pinned { 1 } else { 0 }, now, repo_id],
             )?;
+            Ok(())
+        })
+    }
+
+    pub fn set_repository_custom_name(
+        &self,
+        repo_id: &str,
+        custom_name: Option<&str>,
+    ) -> AppResult<()> {
+        let cleaned = custom_name
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string());
+        let now = Utc::now().to_rfc3339();
+        self.with_conn(|conn| {
+            let updated = conn.execute(
+                "UPDATE repositories SET custom_name = ?1, updated_at = ?2 WHERE id = ?3",
+                params![cleaned, now, repo_id],
+            )?;
+            if updated == 0 {
+                return Err(AppError::NotFound(format!("仓库不存在: {repo_id}")));
+            }
             Ok(())
         })
     }

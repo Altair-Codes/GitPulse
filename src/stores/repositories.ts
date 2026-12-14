@@ -160,6 +160,16 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     }
   }
 
+  async function renameRepo(repoId: string, customName: string | null) {
+    const cleaned = customName?.trim() ? customName.trim() : null;
+    await repositoriesApi.renameRepository(repoId, cleaned);
+    await Promise.all([loadRepositories(), loadDashboard()]);
+    if (selectedDetail.value?.summary.id === repoId) {
+      selectedDetail.value.summary.customName = cleaned;
+    }
+    pushToast(cleaned ? `已命名仓库为「${cleaned}」` : "已恢复仓库默认目录名", "success");
+  }
+
   async function createGroup(name: string, color = "teal") {
     const created = await repositoriesApi.createGroup(name, color);
     await loadGroups();
@@ -246,6 +256,7 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     toggleFavorite,
     togglePinned,
     assignGroup,
+    renameRepo,
     createGroup,
     deleteGroup,
   };

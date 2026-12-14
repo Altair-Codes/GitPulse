@@ -198,6 +198,7 @@ pub struct RepoStatus {
 pub struct RepoSummary {
     pub id: String,
     pub name: String,
+    pub custom_name: Option<String>,
     pub root_path: String,
     pub git_dir: String,
     pub common_git_dir: String,
@@ -733,4 +734,130 @@ pub struct StashItem {
     pub branch: Option<String>,
     pub message: String,
     pub created_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlobalStashItem {
+    pub repository_id: String,
+    pub repository_name: String,
+    pub index: usize,
+    pub reference: String,
+    pub branch: Option<String>,
+    pub message: String,
+    pub created_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitRefBadge {
+    pub name: String,
+    pub short_name: String,
+    pub kind: String, // head | local | remote | tag
+    pub is_current: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitGraphNode {
+    pub hash: String,
+    pub short_hash: String,
+    pub parents: Vec<String>,
+    pub refs: Vec<CommitRefBadge>,
+    pub author_name: String,
+    pub author_email: String,
+    pub authored_at: String,
+    pub committed_at: String,
+    pub subject: String,
+    pub is_merge: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitGraphPage {
+    pub repository_id: String,
+    pub repository_name: String,
+    pub current_branch: Option<String>,
+    pub head_oid: Option<String>,
+    pub nodes: Vec<CommitGraphNode>,
+    pub has_more: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchCompareFile {
+    pub path: String,
+    pub status: String,
+    pub insertions: i64,
+    pub deletions: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchCompareResult {
+    pub base_ref: String,
+    pub target_ref: String,
+    pub merge_base: Option<String>,
+    pub ahead_count: i64,
+    pub behind_count: i64,
+    pub commits: Vec<CommitGraphNode>,
+    pub files: Vec<BranchCompareFile>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffHunk {
+    pub header: String,
+    pub old_start: i64,
+    pub old_lines: i64,
+    pub new_start: i64,
+    pub new_lines: i64,
+    pub patch: String,
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RichDiffPayload {
+    pub title: String,
+    pub file_path: Option<String>,
+    pub diff_text: String,
+    pub truncated: bool,
+    pub hunks: Vec<DiffHunk>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictBlock {
+    pub index: usize,
+    pub start_line: usize,
+    pub end_line: usize,
+    pub ours_label: String,
+    pub theirs_label: String,
+    pub ours_text: String,
+    pub base_text: Option<String>,
+    pub theirs_text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictFileDetail {
+    pub file_path: String,
+    pub raw_content: String,
+    pub base_content: Option<String>,
+    pub ours_content: Option<String>,
+    pub theirs_content: Option<String>,
+    pub blocks: Vec<ConflictBlock>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitTagItem {
+    pub name: String,
+    pub target_hash: String,
+    pub short_hash: String,
+    pub message: Option<String>,
+    pub tagger_name: Option<String>,
+    pub created_at: Option<String>,
+    pub is_annotated: bool,
 }

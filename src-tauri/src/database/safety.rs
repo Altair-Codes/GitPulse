@@ -100,7 +100,7 @@ const SNAPSHOT_SELECT_SQL: &str = "
 SELECT
   ss.id,
   ss.repository_id,
-  COALESCE(r.name, '未知仓库'),
+  COALESCE(r.custom_name, r.name, '未知仓库'),
   COALESCE(r.root_path, ''),
   ss.common_git_dir,
   ss.trigger_op,
@@ -355,7 +355,7 @@ impl Database {
                 SELECT
                   oh.id,
                   oh.repository_id,
-                  COALESCE(r.name, '未知仓库'),
+                  COALESCE(r.custom_name, r.name, '未知仓库'),
                   oh.operation_type,
                   oh.args_summary,
                   oh.before_branch,

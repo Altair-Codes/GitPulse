@@ -240,19 +240,25 @@ export function useRepoWriteActions(
     const repo = getSummary();
     if (!repo) return;
     const protectedBr = mode !== "soft" ? isBranchProtected(repo.status.currentBranch) : null;
+    const modeLabel =
+      mode === "hard"
+        ? "彻底重置"
+        : mode === "mixed"
+          ? "回退并保留改动"
+          : "仅移动分支指针";
     const modeDesc =
       mode === "hard"
-        ? "Reset Hard 将重置 HEAD、暂存区和工作区文件改动"
+        ? "彻底重置会将分支指针、暂存区和工作区代码全部恢复到该提交，未提交修改将被覆盖。"
         : mode === "mixed"
-          ? "Reset Mixed 将回退 HEAD 与暂存区，保留工作区文件修改"
-          : "Reset Soft 仅回退 HEAD 指针，保留暂存区和工作区改动";
+          ? "回退(留改动)会将分支指针和暂存区退回该提交，但保留当前工作区文件修改方便重新调整。"
+          : "仅移动指针只改变当前分支指向的提交，保留暂存区和工作区全部内容。";
 
     dangerModal.value = {
       open: true,
-      title: `Reset (${mode}) 到提交 ${shortHash}`,
-      description: `${modeDesc}。注意区分 Reset 与 Revert：如果提交已推送至公共共享分支，建议改用 Revert 生成新提交而非重写历史。`,
-      confirmLabel: "创建快照并执行 Reset",
-      autoSnapshotNotice: "执行 Reset 前将强制备份工作区、暂存区与未跟踪文件到安全快照",
+      title: `${modeLabel}到提交 ${shortHash}`,
+      description: `${modeDesc} 提示：如果这些提交已推送给团队共享，推荐改用「撤销此提交」生成反转提交，避免重写公共历史。`,
+      confirmLabel: "创建快照并执行",
+      autoSnapshotNotice: "执行前将强制备份当前工作区、暂存区与未跟踪文件到安全快照",
       requiredBranchName: protectedBr,
       dangerLevel: mode === "hard" || protectedBr ? "danger" : "warning",
       onConfirm: async (typed) => {
@@ -266,7 +272,7 @@ export function useRepoWriteActions(
             confirmBranchName: typed,
           })
         );
-        if (res) pushToast("Reset 完成", "success", res.message);
+        if (res) pushToast("重置完成", "success", res.message);
       },
     };
   }

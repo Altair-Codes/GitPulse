@@ -144,16 +144,19 @@ async function handleGroupChange(e: Event) {
         @mousedown="startResize"
       />
       <!-- Top Header -->
-      <div class="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3.5">
+      <div class="flex items-start justify-between gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3.5">
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2">
-            <h2 class="truncate text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-              {{ summary?.name || "加载中..." }}
+          <div class="flex min-w-0 items-center gap-2">
+            <h2
+              class="min-w-0 truncate text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]"
+              :title="summary?.customName ? `${summary.customName} (${summary.name})` : summary?.name"
+            >
+              {{ summary?.customName || summary?.name || "加载中..." }}
             </h2>
-            <StatusBadge v-if="summary" :repo="summary" />
+            <StatusBadge v-if="summary" :repo="summary" class="shrink-0" />
           </div>
           <p class="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)] selectable">
-            {{ summary?.rootPath }}
+            {{ summary?.customName ? `${summary.name} · ` : "" }}{{ summary?.rootPath }}
           </p>
         </div>
 
@@ -245,46 +248,46 @@ async function handleGroupChange(e: Event) {
           </span>
         </div>
 
-        <div class="flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            class="gp-pressable inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
             :disabled="writeBusy"
             title="创建当前工作区安全快照"
             @click="handleQuickSnapshot"
           >
             <Camera class="h-3 w-3 text-[var(--accent-pulse)]" />
-            快照
+            存快照
           </button>
           <button
             type="button"
-            class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            class="gp-pressable inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
             :disabled="writeBusy"
-            title="拉取远端更新 (git pull)"
+            title="拉取远端最新提交并合并到当前分支"
             @click="handlePull(false)"
           >
             <Download class="h-3 w-3" />
-            Pull
+            拉取更新
           </button>
           <button
             type="button"
-            class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            class="gp-pressable inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
             :disabled="writeBusy"
-            :title="appStore.settings.allowForcePush ? '推送当前分支到远端' : '推送当前分支（Force Push 默认已禁用）'"
+            :title="appStore.settings.allowForcePush ? '推送当前分支提交到远程仓库' : '推送当前分支提交到远端（强制推送默认已禁用）'"
             @click="handlePush(false)"
           >
             <Upload class="h-3 w-3" />
-            Push
+            推送代码
           </button>
           <button
             type="button"
-            class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            class="gp-pressable inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
             :disabled="repoStore.fetchingRemote"
-            title="显式执行非交互 git fetch 更新本地远程跟踪状态"
+            title="仅拉取远端分支指针信息，不修改本地代码"
             @click="repoStore.manualFetchSelectedRepo()"
           >
             <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': repoStore.fetchingRemote }" />
-            {{ repoStore.fetchingRemote ? "检查中..." : "Fetch" }}
+            {{ repoStore.fetchingRemote ? "同步中..." : "同步远端" }}
           </button>
         </div>
 
@@ -449,6 +452,16 @@ async function handleGroupChange(e: Event) {
 
         <!-- Tab 2: Branches -->
         <div v-else-if="activeTab === 'branches'" class="space-y-2">
+          <div class="flex items-center justify-between gap-2 pb-0.5">
+            <span class="text-[11px] text-[var(--text-muted)]">本地分支管理与快捷合并</span>
+            <button
+              type="button"
+              class="gp-pressable inline-flex items-center gap-1 rounded border border-[var(--accent-cobalt)]/40 bg-[var(--accent-cobalt-bg)]/35 px-2 py-0.5 text-[11px] font-medium text-[var(--accent-cobalt)] hover:opacity-90"
+              @click="router.push({ path: '/branches', query: { repoId: summary.id } }); repoStore.closeRepoDetail()"
+            >
+              <GitBranch class="h-3 w-3" /> 打开分支拓扑图
+            </button>
+          </div>
           <div class="flex items-center gap-1.5 pb-1">
             <input
               v-model="newBranchName"
@@ -517,34 +530,34 @@ async function handleGroupChange(e: Event) {
                 :disabled="writeBusy"
                 @click="handleSwitchBranch(b.name)"
               >
-                切换
+                切换至此分支
               </button>
               <button
                 type="button"
                 class="gp-pressable inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
                 :disabled="writeBusy"
-                title="合并前自动创建快照"
+                title="将该分支合并到当前所在分支（执行前自动建快照）"
                 @click="handleMergeBranch(b.name)"
               >
-                <GitMerge class="h-2.5 w-2.5" /> 合并
+                <GitMerge class="h-2.5 w-2.5" /> 合并到当前
               </button>
               <button
                 type="button"
                 class="gp-pressable rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
                 :disabled="writeBusy"
-                title="变基前自动创建快照"
+                title="将当前分支的提交重新应用到此分支之上（执行前自动建快照）"
                 @click="handleRebaseBranch(b.name)"
               >
-                变基到此
+                变基到此分支
               </button>
               <button
                 type="button"
                 class="gp-pressable inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
                 :disabled="writeBusy"
-                title="删除前锁定最后提交快照"
+                title="删除前锁定最后提交快照，可随时恢复被删分支"
                 @click="handleDeleteBranch(b.name, false)"
               >
-                <Trash2 class="h-2.5 w-2.5" /> 删除
+                <Trash2 class="h-2.5 w-2.5" /> 删除分支
               </button>
             </div>
           </div>
@@ -579,40 +592,42 @@ async function handleGroupChange(e: Event) {
                 {{ formatRelativeTime(c.committedAt) }}
               </span>
             </button>
-            <div class="mt-1.5 flex flex-wrap items-center gap-1 text-[10.5px] opacity-80 group-hover:opacity-100">
+            <div class="mt-1.5 flex flex-wrap items-center gap-1 text-[10.5px] opacity-85 group-hover:opacity-100">
               <button
                 type="button"
-                class="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                class="whitespace-nowrap rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 :disabled="writeBusy"
-                title="生成新提交撤销此提交（不重写历史）"
+                title="生成一条新的反转提交来抵消这次改动，不改写历史，最安全"
                 @click="handleRevertCommit(c.commitHash, c.subject)"
               >
-                Revert
+                撤销此提交
               </button>
               <button
                 type="button"
-                class="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                class="whitespace-nowrap rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 :disabled="writeBusy"
-                title="拣选前自动创建快照"
+                title="仅将这一条提交的改动复制到当前分支（执行前自动建快照）"
                 @click="handleCherryPick(c.commitHash, c.subject)"
               >
-                Cherry-pick
+                提取此提交
               </button>
               <button
                 type="button"
-                class="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]/40"
+                class="inline-flex items-center gap-0.5 whitespace-nowrap rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]/40"
                 :disabled="writeBusy"
+                title="将分支回退到本次提交，但保留工作区代码改动以便重新修改（执行前自动建快照）"
                 @click="handleResetToCommit('mixed', c.commitHash, c.shortHash)"
               >
-                <RotateCcw class="h-2.5 w-2.5" /> Reset Mixed
+                <RotateCcw class="h-2.5 w-2.5" /> 回退(留改动)
               </button>
               <button
                 type="button"
-                class="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
+                class="whitespace-nowrap rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
                 :disabled="writeBusy"
+                title="将分支与工作区强制重置到此提交，丢弃当前未提交修改（执行前强制建安全快照）"
                 @click="handleResetToCommit('hard', c.commitHash, c.shortHash)"
               >
-                Reset Hard
+                彻底重置
               </button>
             </div>
           </div>

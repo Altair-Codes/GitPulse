@@ -29,6 +29,7 @@ const emit = defineEmits<{
   toggleFavorite: [repo: RepoSummary];
   togglePinned: [repo: RepoSummary];
   sortChange: [sortBy: NonNullable<RepoListQuery["sortBy"]>];
+  contextmenu: [event: MouseEvent, repo: RepoSummary];
 }>();
 
 const scrollContainerRef = ref<HTMLElement | null>(null);
@@ -127,6 +128,7 @@ function shortenPath(p: string): string {
                 : 'hover:bg-[var(--surface-hover)]'
             "
             @click="emit('select', repositories[vRow.index])"
+            @contextmenu.prevent="emit('contextmenu', $event, repositories[vRow.index])"
             @keydown.enter="emit('select', repositories[vRow.index])"
           >
             <!-- Repo Name + Path + Tags -->
@@ -141,7 +143,13 @@ function shortenPath(p: string): string {
                   class="h-3 w-3 shrink-0 fill-[var(--accent-amber)] text-[var(--accent-amber)]"
                 />
                 <span class="truncate text-[12.5px] font-semibold text-[var(--text-primary)]">
-                  {{ repositories[vRow.index].name }}
+                  {{ repositories[vRow.index].customName || repositories[vRow.index].name }}
+                </span>
+                <span
+                  v-if="repositories[vRow.index].customName"
+                  class="hidden shrink-0 truncate font-mono text-[10px] text-[var(--text-muted)] xl:inline"
+                >
+                  ({{ repositories[vRow.index].name }})
                 </span>
                 <span
                   v-if="platformLabel(repositories[vRow.index].remotePlatform)"

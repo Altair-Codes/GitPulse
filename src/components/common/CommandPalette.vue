@@ -9,6 +9,7 @@ import {
 } from "reka-ui";
 import {
   Activity,
+  Archive,
   BarChart3,
   FolderGit2,
   GitBranch,
@@ -47,10 +48,11 @@ const entries = computed<PaletteEntry[]>(() => {
     { id: "nav-dash", label: "全局概览", hint: "首页仪表盘", group: "导航", icon: LayoutDashboard, run: () => router.push("/") },
     { id: "nav-repos", label: "所有仓库", hint: "仓库列表与状态", group: "导航", icon: FolderGit2, run: () => router.push("/repositories") },
     { id: "nav-activity", label: "提交动态", hint: "跨项目时间线", group: "导航", icon: Activity, run: () => router.push("/activity") },
-    { id: "nav-branches", label: "分支视图", hint: "本地与跟踪分支", group: "导航", icon: GitBranch, run: () => router.push("/branches") },
+    { id: "nav-branches", label: "分支拓扑", hint: "IDEA 风格分支提交图与对比", group: "导航", icon: GitBranch, run: () => router.push("/branches") },
     { id: "nav-worktrees", label: "Worktree 视图", hint: "独立工作树", group: "导航", icon: Layers, run: () => router.push("/worktrees") },
     { id: "nav-stats", label: "开发统计", hint: "7 天 / 30 天趋势", group: "导航", icon: BarChart3, run: () => router.push("/statistics") },
     { id: "nav-safety", label: "安全快照（代码时光机）", hint: "恢复点与回滚保护", group: "导航", icon: ShieldCheck, run: () => router.push("/safety") },
+    { id: "nav-stashes", label: "全局暂存栈 (Stash)", hint: "统一管理所有仓库暂存记录", group: "导航", icon: Archive, run: () => router.push("/stashes") },
     { id: "nav-history", label: "操作历史审计", hint: "Git 写操作审计流", group: "导航", icon: History, run: () => router.push("/history") },
     { id: "nav-settings", label: "偏好设置", hint: "扫描与监听配置", group: "导航", icon: Settings, run: () => router.push("/settings") },
   ];

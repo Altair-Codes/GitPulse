@@ -9,9 +9,11 @@ import {
   Search,
 } from "lucide-vue-next";
 import RepoRow from "@/components/repo/RepoRow.vue";
+import RepoContextMenu from "@/components/repo/RepoContextMenu.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import { useAppStore } from "@/stores/app";
 import { useRepositoriesStore } from "@/stores/repositories";
+import type { RepoSummary } from "@/types/ipc";
 
 const router = useRouter();
 const appStore = useAppStore();
@@ -21,6 +23,16 @@ const search = ref("");
 const sortBy = ref<"last_commit_at" | "last_activity_at" | "last_modified_at">(
   "last_commit_at"
 );
+const ctxMenu = ref<{ open: boolean; x: number; y: number; repo: RepoSummary | null }>({
+  open: false,
+  x: 0,
+  y: 0,
+  repo: null,
+});
+
+function openContextMenu(e: MouseEvent, repo: RepoSummary) {
+  ctxMenu.value = { open: true, x: e.clientX, y: e.clientY, repo };
+}
 
 const filteredRecent = computed(() => {
   const list = [...repoStore.dashboard.recentRepositories];
@@ -29,6 +41,7 @@ const filteredRecent = computed(() => {
     ? list.filter(
         (r) =>
           r.name.toLowerCase().includes(q) ||
+          (r.customName || "").toLowerCase().includes(q) ||
           r.rootPath.toLowerCase().includes(q) ||
           (r.status.currentBranch || "").toLowerCase().includes(q) ||
           (r.status.latestCommitMessage || "").toLowerCase().includes(q)
@@ -157,9 +170,9 @@ function goWithFilter(statusFilter: string) {
         <EmptyState
           v-if="filteredRecent.length === 0"
           title="暂未发现纳管仓库"
-          description="请点击右上角「扫描」或在偏好设置中添加你的代码根目录。"
-          action-label="立即扫描目录"
-          @action="appStore.triggerScan()"
+          description="请前往「偏好设置 → 扫描根目录」添加代码目录并执行扫描。"
+          action-label="前往偏好设置"
+          @action="router.push('/settings')"
         />
         <div v-else class="divide-y divide-[var(--border-subtle)]/40">
           <RepoRow
@@ -171,10 +184,19 @@ function goWithFilter(statusFilter: string) {
             @select="(r) => repoStore.openRepoDetail(r.id)"
             @toggle-favorite="(r) => repoStore.toggleFavorite(r)"
             @toggle-pinned="(r) => repoStore.togglePinned(r)"
+            @contextmenu="openContextMenu"
           />
         </div>
       </div>
     </section>
     </div>
+
+    <RepoContextMenu
+      :open="ctxMenu.open"
+      :x="ctxMenu.x"
+      :y="ctxMenu.y"
+      :repo="ctxMenu.repo"
+      @close="ctxMenu.open = false"
+    />
   </div>
 </template>

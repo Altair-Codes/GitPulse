@@ -7,4 +7,5 @@ pub mod repositories;
 pub mod safety;
 pub mod statistics;
 pub mod system;
+pub mod visual_git;
 pub mod watcher;

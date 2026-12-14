@@ -143,6 +143,7 @@ export interface RepoStatus {
 export interface RepoSummary {
   id: string;
   name: string;
+  customName: string | null;
   rootPath: string;
   gitDir: string;
   commonGitDir: string;
@@ -573,4 +574,108 @@ export interface StashItem {
   branch: string | null;
   message: string;
   createdAt: string | null;
+}
+
+export interface GlobalStashItem {
+  repositoryId: string;
+  repositoryName: string;
+  index: number;
+  reference: string;
+  branch: string | null;
+  message: string;
+  createdAt: string | null;
+}
+
+export interface CommitRefBadge {
+  name: string;
+  shortName: string;
+  kind: "head" | "local" | "remote" | "tag" | string;
+  isCurrent: boolean;
+}
+
+export interface CommitGraphNode {
+  hash: string;
+  shortHash: string;
+  parents: string[];
+  refs: CommitRefBadge[];
+  authorName: string;
+  authorEmail: string;
+  authoredAt: string;
+  committedAt: string;
+  subject: string;
+  isMerge: boolean;
+}
+
+export interface CommitGraphPage {
+  repositoryId: string;
+  repositoryName: string;
+  currentBranch: string | null;
+  headOid: string | null;
+  nodes: CommitGraphNode[];
+  hasMore: boolean;
+}
+
+export interface BranchCompareFile {
+  path: string;
+  status: string;
+  insertions: number;
+  deletions: number;
+}
+
+export interface BranchCompareResult {
+  baseRef: string;
+  targetRef: string;
+  mergeBase: string | null;
+  aheadCount: number;
+  behindCount: number;
+  commits: CommitGraphNode[];
+  files: BranchCompareFile[];
+}
+
+export interface DiffHunk {
+  header: string;
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  patch: string;
+  lines: string[];
+}
+
+export interface RichDiffPayload {
+  title: string;
+  filePath: string | null;
+  diffText: string;
+  truncated: boolean;
+  hunks: DiffHunk[];
+}
+
+export interface ConflictBlock {
+  index: number;
+  startLine: number;
+  endLine: number;
+  oursLabel: string;
+  theirsLabel: string;
+  oursText: string;
+  baseText: string | null;
+  theirsText: string;
+}
+
+export interface ConflictFileDetail {
+  filePath: string;
+  rawContent: string;
+  baseContent: string | null;
+  oursContent: string | null;
+  theirsContent: string | null;
+  blocks: ConflictBlock[];
+}
+
+export interface GitTagItem {
+  name: string;
+  targetHash: string;
+  shortHash: string;
+  message: string | null;
+  taggerName: string | null;
+  createdAt: string | null;
+  isAnnotated: boolean;
 }

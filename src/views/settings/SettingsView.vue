@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Activity, FolderPlus, Plus, ShieldCheck, Trash2 } from "lucide-vue-next";
+import { Activity, FolderPlus, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-vue-next";
 import { isTauriRuntime } from "@/api/client";
 import ClassificationRulesPanel from "@/components/settings/ClassificationRulesPanel.vue";
 import { useAppStore } from "@/stores/app";
@@ -64,7 +64,7 @@ async function handleAddExclusion() {
           <div class="flex items-center gap-2">
             <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">系统偏好与自动化控制</h2>
             <span class="rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--accent-pulse)]">
-              GitPulse v0.3.0
+              GitPulse v0.4.0
             </span>
           </div>
           <p class="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
@@ -283,16 +283,49 @@ async function handleAddExclusion() {
         <div
           v-for="sp in appStore.scanPaths"
           :key="sp.id"
-          class="flex items-center justify-between rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2 text-[12px]"
+          class="flex items-center justify-between gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-3 py-2 text-[12px]"
         >
           <span class="truncate font-mono text-[var(--text-primary)] selectable">{{ sp.path }}</span>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              class="gp-pressable inline-flex h-6 items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-45"
+              :disabled="appStore.scanning"
+              title="仅扫描此目录"
+              @click="appStore.triggerScan([sp.path])"
+            >
+              <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': appStore.scanning }" />
+              扫描此目录
+            </button>
+            <button
+              type="button"
+              class="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--accent-crimson)]"
+              title="移除目录"
+              @click="appStore.removeScanPath(sp.id)"
+            >
+              <Trash2 class="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Scan Trigger Bar (Moved from Top Header per User Request) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)]/70 bg-[var(--surface-subtle)]/40 px-3 py-2 text-[11.5px]">
+          <div class="text-[var(--text-muted)]">
+            <span v-if="appStore.scanning && appStore.scanProgress" class="text-[var(--accent-cobalt)]">
+              正在扫描目录（已发现 {{ appStore.scanProgress.foundRepos }} 个仓库）...
+            </span>
+            <span v-else>
+              已配置 {{ appStore.scanPaths.length }} 个扫描根目录，添加新目录后可在此按需手动触发扫描
+            </span>
+          </div>
           <button
             type="button"
-            class="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--accent-crimson)]"
-            title="移除目录"
-            @click="appStore.removeScanPath(sp.id)"
+            class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] bg-[var(--accent-cobalt)] px-3 text-[12px] font-medium text-white hover:opacity-90 disabled:opacity-45"
+            :disabled="appStore.scanning || appStore.scanPaths.length === 0"
+            @click="appStore.triggerScan()"
           >
-            <Trash2 class="h-3.5 w-3.5" />
+            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': appStore.scanning }" />
+            {{ appStore.scanning ? "扫描中..." : "立即扫描全部目录" }}
           </button>
         </div>
       </div>

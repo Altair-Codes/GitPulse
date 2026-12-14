@@ -64,6 +64,7 @@ const MOCK_REPOS: RepoSummary[] = [
   {
     id: "repo-ivory",
     name: "ivory-central",
+    customName: null,
     rootPath: "~/Projects/ivory-central",
     gitDir: "~/Projects/ivory-central/.git",
     commonGitDir: "~/Projects/ivory-central/.git",
@@ -112,6 +113,7 @@ const MOCK_REPOS: RepoSummary[] = [
   {
     id: "repo-homemeal",
     name: "homemeal",
+    customName: null,
     rootPath: "~/Projects/homemeal",
     gitDir: "~/Projects/homemeal/.git",
     commonGitDir: "~/Projects/homemeal/.git",
@@ -164,6 +166,7 @@ const MOCK_REPOS: RepoSummary[] = [
   {
     id: "repo-erp",
     name: "property-erp",
+    customName: null,
     rootPath: "~/Projects/property-erp",
     gitDir: "~/Projects/property-erp/.git",
     commonGitDir: "~/Projects/property-erp/.git",
@@ -212,6 +215,7 @@ const MOCK_REPOS: RepoSummary[] = [
   {
     id: "repo-gitpulse-wt",
     name: "GitPulse-codex-wt",
+    customName: null,
     rootPath: "~/.codex/worktrees/8a12/GitPulse",
     gitDir: "~/Projects/GitPulse/.git/worktrees/8a12",
     commonGitDir: "~/Projects/GitPulse/.git",

@@ -5,11 +5,17 @@ import {
   Archive,
   FileCode2,
   GitCommitHorizontal,
+  GitCompare,
+  GitMerge,
   Minus,
   Plus,
   Trash2,
+  Undo2,
 } from "lucide-vue-next";
 import { gitWriteApi } from "@/api/gitWrite";
+import { visualGitApi } from "@/api/visualGit";
+import ConflictMergeModal from "@/components/diff/ConflictMergeModal.vue";
+import FileDiffModal from "@/components/diff/FileDiffModal.vue";
 import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
 import { pushToast } from "@/composables/useToast";
 import { useAppStore } from "@/stores/app";
@@ -30,6 +36,42 @@ const amendCommit = ref(false);
 const stashMessage = ref("");
 const stashes = ref<StashItem[]>([]);
 const showStashPanel = ref(false);
+const diffTarget = ref<{ open: boolean; filePath: string | null; staged: boolean }>({
+  open: false,
+  filePath: null,
+  staged: false,
+});
+const conflictTarget = ref<{ open: boolean; filePath: string | null }>({
+  open: false,
+  filePath: null,
+});
+
+function openFileDiff(filePath: string, state: string) {
+  diffTarget.value = { open: true, filePath, staged: state === "staged" };
+}
+
+function openConflictResolver(filePath: string) {
+  conflictTarget.value = { open: true, filePath };
+}
+
+function requestDiscardFile(filePath: string) {
+  confirmModal.value = {
+    open: true,
+    title: `还原文件改动 · ${filePath}`,
+    description: `确定放弃「${filePath}」在工作区中的所有未暂存修改并还原到最近提交状态吗？`,
+    confirmLabel: "创建快照并还原",
+    autoSnapshotNotice: "还原前将自动创建安全快照，可随时通过代码时光机找回",
+    requiredBranchName: null,
+    dangerLevel: "warning",
+    onConfirm: async () => {
+      confirmModal.value.open = false;
+      await runAction(async () => {
+        const res = await visualGitApi.discardFile(props.repo.id, filePath);
+        pushToast("已还原文件", "success", res.message);
+      });
+    },
+  };
+}
 
 const confirmModal = ref<{
   open: boolean;
@@ -249,7 +291,7 @@ async function handleAbortInProgress() {
         :disabled="busy"
         @click="handleAbortInProgress"
       >
-        中止操作 (Abort)
+        中止进行中的操作
       </button>
     </div>
 
@@ -270,7 +312,7 @@ async function handleAbortInProgress() {
           :disabled="busy || stagedItems.length === 0"
           @click="handleUnstageAll"
         >
-          <Minus class="h-3 w-3" /> 取消全暂存
+          <Minus class="h-3 w-3" /> 取消全部暂存
         </button>
         <button
           v-if="untrackedPaths.length > 0"
@@ -288,7 +330,7 @@ async function handleAbortInProgress() {
         class="gp-pressable inline-flex h-7 items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] px-2.5 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
         @click="showStashPanel = !showStashPanel"
       >
-        <Archive class="h-3 w-3" /> Stash ({{ stashes.length }})
+        <Archive class="h-3 w-3" /> 暂存栈 ({{ stashes.length }})
       </button>
     </div>
 
@@ -306,7 +348,7 @@ async function handleAbortInProgress() {
       <div class="flex items-center justify-between gap-2">
         <label class="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
           <input v-model="amendCommit" type="checkbox" class="accent-[var(--accent-amber)]" />
-          修改上次提交 (Amend)
+          追加到上次提交
         </label>
         <button
           type="button"
@@ -315,7 +357,7 @@ async function handleAbortInProgress() {
           @click="requestCommit"
         >
           <GitCommitHorizontal class="h-3.5 w-3.5" />
-          {{ amendCommit ? "执行 Amend 提交" : `提交 (${stagedItems.length} 暂存)` }}
+          {{ amendCommit ? "追加并更新上次提交" : `立即提交 (${stagedItems.length} 已暂存)` }}
         </button>
       </div>
     </div>
@@ -329,7 +371,7 @@ async function handleAbortInProgress() {
         <input
           v-model="stashMessage"
           type="text"
-          placeholder="Stash 备注（可选）..."
+          placeholder="暂存备注（可选）..."
           class="h-7 flex-1 rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 text-[11.5px] text-[var(--text-primary)] focus:outline-none"
         />
         <button
@@ -338,11 +380,11 @@ async function handleAbortInProgress() {
           :disabled="busy || items.length === 0"
           @click="handleStashSave"
         >
-          保存工作区到 Stash
+          存入暂存栈
         </button>
       </div>
       <div v-if="stashes.length === 0" class="py-2 text-center text-[11px] text-[var(--text-muted)]">
-        暂无 Stash 暂存记录
+        当前仓库暂无暂存栈记录
       </div>
       <div v-else class="space-y-1">
         <div
@@ -360,26 +402,28 @@ async function handleAbortInProgress() {
               type="button"
               class="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--accent-cobalt)] hover:bg-[var(--surface-hover)]"
               :disabled="busy"
-              title="Pop 前自动创建安全快照"
+              title="将暂存改动应用回工作区并移除此记录（执行前自动建安全快照）"
               @click="handleStashPop(st.index)"
             >
-              Pop
+              弹出恢复
             </button>
             <button
               type="button"
               class="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
               :disabled="busy"
+              title="将暂存改动应用回工作区，但保留暂存记录"
               @click="handleStashApply(st.index)"
             >
-              Apply
+              应用保留
             </button>
             <button
               type="button"
               class="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--accent-crimson)] hover:bg-[var(--surface-hover)]"
               :disabled="busy"
+              title="删除此条暂存记录"
               @click="handleStashDrop(st.index)"
             >
-              Drop
+              丢弃
             </button>
           </div>
         </div>
@@ -405,9 +449,9 @@ async function handleAbortInProgress() {
             {{ f.path }}
           </span>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex shrink-0 items-center gap-1.5">
           <span
-            class="rounded-[var(--radius-pill)] px-1.5 py-0.5 text-[10px] font-medium"
+            class="whitespace-nowrap rounded-[var(--radius-pill)] px-1.5 py-0.5 text-[10px] font-medium"
             :class="
               f.state === 'conflicted'
                 ? 'bg-[var(--accent-crimson-bg)] text-[var(--accent-crimson)]'
@@ -427,8 +471,35 @@ async function handleAbortInProgress() {
             }}
           </span>
           <button
+            v-if="f.state === 'conflicted'"
             type="button"
-            class="gp-pressable rounded border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            class="gp-pressable inline-flex items-center gap-0.5 rounded bg-[var(--accent-crimson)] px-1.5 py-0.5 text-[10.5px] font-medium text-white hover:opacity-90"
+            @click="openConflictResolver(f.path)"
+          >
+            <GitMerge class="h-2.5 w-2.5" /> 解决冲突
+          </button>
+          <button
+            v-else
+            type="button"
+            class="gp-pressable inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            title="对比代码差异与逐块暂存"
+            @click="openFileDiff(f.path, f.state)"
+          >
+            <GitCompare class="h-2.5 w-2.5" /> 差异
+          </button>
+          <button
+            v-if="f.state === 'unstaged'"
+            type="button"
+            class="gp-pressable rounded border border-[var(--border-subtle)] p-1 text-[var(--text-muted)] hover:bg-[var(--accent-crimson-bg)]/40 hover:text-[var(--accent-crimson)]"
+            title="放弃此文件修改（还原前自动快照）"
+            :disabled="busy"
+            @click="requestDiscardFile(f.path)"
+          >
+            <Undo2 class="h-2.5 w-2.5" />
+          </button>
+          <button
+            type="button"
+            class="gp-pressable whitespace-nowrap rounded border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
             :disabled="busy"
             @click="handleToggleFile(f.path, f.state)"
           >
@@ -437,6 +508,23 @@ async function handleAbortInProgress() {
         </div>
       </div>
     </div>
+
+    <FileDiffModal
+      :open="diffTarget.open"
+      :repository-id="repo.id"
+      :file-path="diffTarget.filePath"
+      :staged="diffTarget.staged"
+      @close="diffTarget.open = false"
+      @changed="emit('updated')"
+    />
+
+    <ConflictMergeModal
+      :open="conflictTarget.open"
+      :repository-id="repo.id"
+      :file-path="conflictTarget.filePath"
+      @close="conflictTarget.open = false"
+      @resolved="emit('updated')"
+    />
 
     <DangerousActionModal
       :open="confirmModal.open"

@@ -5,10 +5,11 @@ import { FolderPlus, LayoutGrid, List, Search, SlidersHorizontal, Table2 } from 
 import RepoRow from "@/components/repo/RepoRow.vue";
 import RepoTableView, { type TableColumnsConfig } from "@/components/repo/RepoTableView.vue";
 import RepoCardView from "@/components/repo/RepoCardView.vue";
+import RepoContextMenu from "@/components/repo/RepoContextMenu.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useAppStore } from "@/stores/app";
-import type { RepoListQuery } from "@/types/ipc";
+import type { RepoListQuery, RepoSummary } from "@/types/ipc";
 
 type ViewMode = "table" | "list" | "card";
 
@@ -38,6 +39,16 @@ const scrollContainerRef = ref<HTMLElement | null>(null);
 const searchInput = ref(repoStore.activeQuery.search || "");
 const newGroupName = ref("");
 const addingGroup = ref(false);
+const ctxMenu = ref<{ open: boolean; x: number; y: number; repo: RepoSummary | null }>({
+  open: false,
+  x: 0,
+  y: 0,
+  repo: null,
+});
+
+function openContextMenu(e: MouseEvent, repo: RepoSummary) {
+  ctxMenu.value = { open: true, x: e.clientX, y: e.clientY, repo };
+}
 
 function setViewMode(mode: ViewMode) {
   viewMode.value = mode;
@@ -323,6 +334,7 @@ onMounted(() => {
       @toggle-favorite="(r) => repoStore.toggleFavorite(r)"
       @toggle-pinned="(r) => repoStore.togglePinned(r)"
       @sort-change="handleSort"
+      @contextmenu="openContextMenu"
     />
 
     <!-- Mode 2: Card Grid -->
@@ -334,6 +346,7 @@ onMounted(() => {
       @select="(r) => repoStore.openRepoDetail(r.id)"
       @toggle-favorite="(r) => repoStore.toggleFavorite(r)"
       @toggle-pinned="(r) => repoStore.togglePinned(r)"
+      @contextmenu="openContextMenu"
     />
 
     <!-- Mode 3: Compact Virtualized List -->
@@ -361,9 +374,18 @@ onMounted(() => {
             @select="(r) => repoStore.openRepoDetail(r.id)"
             @toggle-favorite="(r) => repoStore.toggleFavorite(r)"
             @toggle-pinned="(r) => repoStore.togglePinned(r)"
+            @contextmenu="openContextMenu"
           />
         </div>
       </div>
     </div>
+
+    <RepoContextMenu
+      :open="ctxMenu.open"
+      :x="ctxMenu.x"
+      :y="ctxMenu.y"
+      :repo="ctxMenu.repo"
+      @close="ctxMenu.open = false"
+    />
   </div>
 </template>

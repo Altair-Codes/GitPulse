@@ -53,6 +53,9 @@ export const repositoriesApi = {
   setGroup: (repoId: string, groupId: string | null) =>
     invokeCommand<void>("set_repository_group", { repoId, groupId }, () => undefined),
 
+  renameRepository: (repoId: string, customName: string | null) =>
+    invokeCommand<void>("rename_repository", { repoId, customName }, () => undefined),
+
   listGroups: () =>
     invokeCommand<RepoGroup[]>("list_groups", undefined, browserMock.groups),
 

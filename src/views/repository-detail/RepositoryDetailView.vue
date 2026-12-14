@@ -161,7 +161,7 @@ onMounted(loadDetail);
             @click="handlePull(false)"
           >
             <Download class="h-3.5 w-3.5" />
-            Pull
+            拉取更新
           </button>
           <button
             type="button"
@@ -170,7 +170,7 @@ onMounted(loadDetail);
             @click="handlePush(false)"
           >
             <Upload class="h-3.5 w-3.5" />
-            Push
+            推送代码
           </button>
           <button
             type="button"
@@ -188,7 +188,7 @@ onMounted(loadDetail);
             @click="handleFetch"
           >
             <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': repoStore.fetchingRemote }" />
-            {{ repoStore.fetchingRemote ? "检查中..." : "检查远端 (Fetch)" }}
+            {{ repoStore.fetchingRemote ? "同步中..." : "同步远端状态" }}
           </button>
         </div>
       </div>
@@ -208,8 +208,14 @@ onMounted(loadDetail);
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="text-[18px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                  {{ summary.name }}
+                  {{ summary.customName || summary.name }}
                 </h1>
+                <span
+                  v-if="summary.customName"
+                  class="font-mono text-[12px] text-[var(--text-muted)]"
+                >
+                  ({{ summary.name }})
+                </span>
                 <StatusBadge :repo="summary" />
                 <span
                   v-if="summary.remotePlatform"
@@ -385,7 +391,7 @@ onMounted(loadDetail);
                     :disabled="writeBusy"
                     @click="handleSwitchBranch(b.name)"
                   >
-                    切换
+                    切换至此分支
                   </button>
                   <button
                     type="button"
@@ -393,7 +399,7 @@ onMounted(loadDetail);
                     :disabled="writeBusy"
                     @click="handleMergeBranch(b.name)"
                   >
-                    <GitMerge class="h-3 w-3" /> 合并
+                    <GitMerge class="h-3 w-3" /> 合并到当前
                   </button>
                   <button
                     type="button"
@@ -401,7 +407,7 @@ onMounted(loadDetail);
                     :disabled="writeBusy"
                     @click="handleRebaseBranch(b.name)"
                   >
-                    变基到此
+                    变基到此分支
                   </button>
                   <button
                     type="button"
@@ -409,7 +415,7 @@ onMounted(loadDetail);
                     :disabled="writeBusy"
                     @click="handleDeleteBranch(b.name, false)"
                   >
-                    <Trash2 class="h-3 w-3" /> 删除
+                    <Trash2 class="h-3 w-3" /> 删除分支
                   </button>
                 </div>
               </div>
@@ -441,38 +447,42 @@ onMounted(loadDetail);
                     <span>{{ formatRelativeTime(c.committedAt) }}</span>
                   </div>
                 </button>
-                <div class="flex shrink-0 items-center gap-1 text-[11px]">
+                <div class="flex shrink-0 flex-wrap items-center gap-1 text-[11px]">
                   <button
                     type="button"
                     class="rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     :disabled="writeBusy"
+                    title="生成新提交抵消这次改动，不重写历史"
                     @click="handleRevertCommit(c.commitHash, c.subject)"
                   >
-                    Revert
+                    撤销此提交
                   </button>
                   <button
                     type="button"
                     class="rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     :disabled="writeBusy"
+                    title="将该提交复制到当前分支"
                     @click="handleCherryPick(c.commitHash, c.subject)"
                   >
-                    Cherry-pick
+                    提取此提交
                   </button>
                   <button
                     type="button"
                     class="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]/40"
                     :disabled="writeBusy"
+                    title="回退指针但保留工作区代码改动"
                     @click="handleResetToCommit('mixed', c.commitHash, c.shortHash)"
                   >
-                    <RotateCcw class="h-3 w-3" /> Reset Mixed
+                    <RotateCcw class="h-3 w-3" /> 回退(留改动)
                   </button>
                   <button
                     type="button"
                     class="rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
                     :disabled="writeBusy"
+                    title="强制重置代码至此提交并丢弃未提交改动（执行前自动快照）"
                     @click="handleResetToCommit('hard', c.commitHash, c.shortHash)"
                   >
-                    Reset Hard
+                    彻底重置
                   </button>
                 </div>
               </div>

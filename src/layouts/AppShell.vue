@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import {
   Activity,
   AlertCircle,
+  Archive,
   BarChart3,
   Folder,
   FolderGit2,
@@ -67,7 +68,7 @@ const navItems = computed(() => [
     badge: repoStore.dashboard.totalRepositories || null,
   },
   { path: "/activity", label: "提交动态", icon: Activity, badge: null },
-  { path: "/branches", label: "分支视图", icon: GitBranch, badge: null },
+  { path: "/branches", label: "分支拓扑", icon: GitBranch, badge: null },
   {
     path: "/worktrees",
     label: "Worktree",
@@ -90,6 +91,7 @@ const devToolItems = computed(() => [
     icon: ShieldCheck,
     badge: safetyStore.overview.totalSnapshots || null,
   },
+  { path: "/stashes", label: "暂存栈", icon: Archive, badge: null },
   { path: "/history", label: "操作历史", icon: History, badge: null },
 ]);
 
@@ -362,17 +364,6 @@ onUnmounted(() => {
               <kbd class="rounded bg-[var(--surface-subtle)] px-1 font-mono text-[10px]">
                 {{ isMac ? "⌘K" : "Ctrl+K" }}
               </kbd>
-            </button>
-
-            <button
-              type="button"
-              class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
-              :disabled="appStore.scanning"
-              title="重新扫描本地仓库"
-              @click="appStore.triggerScan()"
-            >
-              <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': appStore.scanning }" />
-              <span class="hidden md:inline">扫描</span>
             </button>
 
             <button

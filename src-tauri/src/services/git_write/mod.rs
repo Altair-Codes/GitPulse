@@ -4,7 +4,7 @@ use crate::database::safety::InsertOperationHistoryInput;
 use crate::database::Database;
 use crate::error::{AppError, AppResult};
 use crate::events::EVENT_SAFETY_CHANGED;
-use crate::models::{OperationResult, RepoSummary, StashItem};
+use crate::models::{GitTagItem, GlobalStashItem, OperationResult, RepoListQuery, RepoSummary, StashItem};
 use crate::services::git::{
     matches_protected_branch, run_git_raw, run_git_write_raw, validate_commit_hash,
     validate_ref_name, validate_relative_path,
@@ -1274,6 +1274,398 @@ impl GitWriteEngine {
         )
         .await
     }
+
+    pub async fn stage_hunk(
+        &self,
+        repo_id: &str,
+        patch_text: &str,
+        reverse: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        if patch_text.trim().is_empty() {
+            return Err(AppError::InvalidInput("补丁内容不能为空".to_string()));
+        }
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let patch_owned = if patch_text.ends_with('\n') {
+            patch_text.to_string()
+        } else {
+            format!("{patch_text}\n")
+        };
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            if reverse { "unstage_hunk" } else { "stage_hunk" },
+            if reverse {
+                "git apply --cached --reverse (hunk)"
+            } else {
+                "git apply --cached (hunk)"
+            },
+            PreSnapshotMode::None,
+            async move {
+                let tmp_patch = std::env::temp_dir()
+                    .join(format!("gitpulse-hunk-{}.patch", Uuid::new_v4()));
+                std::fs::write(&tmp_patch, patch_owned.as_bytes())?;
+                let tmp_str = tmp_patch.to_string_lossy().to_string();
+                let args: Vec<&str> = if reverse {
+                    vec!["apply", "--cached", "--reverse", "--whitespace=nowarn", &tmp_str]
+                } else {
+                    vec!["apply", "--cached", "--whitespace=nowarn", &tmp_str]
+                };
+                let out = run_git_write_raw(&root_ref, &args, &[], 15).await;
+                let _ = std::fs::remove_file(&tmp_patch);
+                let out = out?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(if reverse {
+                    "已取消暂存该代码块".to_string()
+                } else {
+                    "已暂存该代码块".to_string()
+                })
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn discard_hunk(
+        &self,
+        repo_id: &str,
+        patch_text: &str,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        if patch_text.trim().is_empty() {
+            return Err(AppError::InvalidInput("补丁内容不能为空".to_string()));
+        }
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let patch_owned = if patch_text.ends_with('\n') {
+            patch_text.to_string()
+        } else {
+            format!("{patch_text}\n")
+        };
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "discard_hunk",
+            "git apply --reverse (hunk)",
+            PreSnapshotMode::Workspace {
+                trigger_op: "reset".to_string(),
+                label: "撤销单个代码块改动前自动保护".to_string(),
+            },
+            async move {
+                let tmp_patch = std::env::temp_dir()
+                    .join(format!("gitpulse-discard-{}.patch", Uuid::new_v4()));
+                std::fs::write(&tmp_patch, patch_owned.as_bytes())?;
+                let tmp_str = tmp_patch.to_string_lossy().to_string();
+                let out = run_git_write_raw(
+                    &root_ref,
+                    &["apply", "--reverse", "--whitespace=nowarn", &tmp_str],
+                    &[],
+                    15,
+                )
+                .await;
+                let _ = std::fs::remove_file(&tmp_patch);
+                let out = out?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok("已撤销该代码块修改（原状态已存入安全快照）".to_string())
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn discard_file(
+        &self,
+        repo_id: &str,
+        file_path: &str,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        validate_relative_path(file_path)?;
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let fp_owned = file_path.to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "discard_file",
+            &format!("git checkout -- {file_path}"),
+            PreSnapshotMode::Workspace {
+                trigger_op: "reset".to_string(),
+                label: format!("放弃文件 {file_path} 修改前自动保护"),
+            },
+            async move {
+                let out =
+                    run_git_write_raw(&root_ref, &["checkout", "--", &fp_owned], &[], 15).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已还原文件「{fp_owned}」（原状态已存入安全快照）"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn resolve_conflict_file(
+        &self,
+        repo_id: &str,
+        file_path: &str,
+        resolved_content: &str,
+        mark_staged: bool,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        validate_relative_path(file_path)?;
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let fp_owned = file_path.to_string();
+        let content_owned = resolved_content.to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "resolve_conflict",
+            &format!("resolve conflict: {file_path} (stage={mark_staged})"),
+            PreSnapshotMode::Workspace {
+                trigger_op: "merge".to_string(),
+                label: format!("解决冲突文件 {file_path} 前自动保护"),
+            },
+            async move {
+                let target = root_ref.join(&fp_owned);
+                std::fs::write(&target, content_owned.as_bytes())?;
+                if mark_staged {
+                    let out =
+                        run_git_write_raw(&root_ref, &["add", "--", &fp_owned], &[], 15).await?;
+                    if out.status_code != 0 {
+                        return Err(AppError::Git(out.stderr));
+                    }
+                }
+                Ok(if mark_staged {
+                    format!("已保存冲突文件「{fp_owned}」并标记为已解决")
+                } else {
+                    format!("已保存冲突文件「{fp_owned}」")
+                })
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn list_tags(&self, repo_id: &str) -> AppResult<Vec<GitTagItem>> {
+        let (_, root) = self.load_repo_and_check(repo_id).await?;
+        let out = run_git_raw(
+            &root,
+            &[
+                "for-each-ref",
+                "--sort=-creatordate",
+                "--format=%(refname:short)%1f%(objecttype)%1f%(*objectname)%1f%(objectname)%1f%(taggername)%1f%(creatordate:iso-strict)%1f%(contents:subject)",
+                "refs/tags",
+            ],
+            15,
+        )
+        .await?;
+        if out.status_code != 0 {
+            return Ok(Vec::new());
+        }
+        let mut tags = Vec::new();
+        for line in out.stdout_lossy().lines() {
+            let parts: Vec<&str> = line.split('\x1f').collect();
+            if parts.len() < 4 || parts[0].trim().is_empty() {
+                continue;
+            }
+            let name = parts[0].trim().to_string();
+            let obj_type = parts[1].trim();
+            let peeled = parts[2].trim();
+            let raw_oid = parts[3].trim();
+            let target_hash = if !peeled.is_empty() {
+                peeled.to_string()
+            } else {
+                raw_oid.to_string()
+            };
+            let short_hash = target_hash[..7.min(target_hash.len())].to_string();
+            let tagger_name = parts
+                .get(4)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let created_at = parts
+                .get(5)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let message = parts
+                .get(6)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            tags.push(GitTagItem {
+                name,
+                target_hash,
+                short_hash,
+                message,
+                tagger_name,
+                created_at,
+                is_annotated: obj_type == "tag",
+            });
+        }
+        Ok(tags)
+    }
+
+    pub async fn create_tag(
+        &self,
+        repo_id: &str,
+        name: &str,
+        target: Option<&str>,
+        message: Option<&str>,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let tag_name = name.trim();
+        validate_ref_name(&root, tag_name).await?;
+        let target_clean = target
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        if let Some(ref t) = target_clean {
+            if t.starts_with('-') || t.contains('\0') {
+                return Err(AppError::InvalidInput("无效的目标引用".to_string()));
+            }
+        }
+        let msg_clean = message
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let tag_owned = tag_name.to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "create_tag",
+            &format!("git tag {tag_name}"),
+            PreSnapshotMode::None,
+            async move {
+                let mut args: Vec<String> = vec!["tag".into()];
+                if let Some(ref m) = msg_clean {
+                    args.push("-a".into());
+                    args.push(tag_owned.clone());
+                    args.push("-m".into());
+                    args.push(m.clone());
+                } else {
+                    args.push(tag_owned.clone());
+                }
+                if let Some(ref t) = target_clean {
+                    args.push(t.clone());
+                }
+                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+                let out = run_git_write_raw(&root_ref, &refs, &[], 15).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已创建版本标签「{tag_owned}」"))
+            },
+            app,
+        )
+        .await
+    }
+
+    pub async fn delete_tag(
+        &self,
+        repo_id: &str,
+        name: &str,
+        app: Option<&AppHandle>,
+    ) -> AppResult<OperationResult> {
+        let (repo, root) = self.load_repo_and_check(repo_id).await?;
+        let tag_name = name.trim();
+        validate_ref_name(&root, tag_name).await?;
+
+        let lock = self.lock_pool.lock_for_common_dir(&repo.common_git_dir).await;
+        let _guard = lock.lock().await;
+
+        let tag_owned = tag_name.to_string();
+        let root_ref = root.clone();
+
+        self.record_and_finish(
+            &repo,
+            &root,
+            "delete_tag",
+            &format!("git tag -d {tag_name}"),
+            PreSnapshotMode::None,
+            async move {
+                let out = run_git_write_raw(&root_ref, &["tag", "-d", &tag_owned], &[], 15).await?;
+                if out.status_code != 0 {
+                    return Err(AppError::Git(out.stderr));
+                }
+                Ok(format!("已删除本地标签「{tag_owned}」"))
+            },
+            app,
+        )
+        .await
+    }
+
+    /// Fast cross-repository stash aggregation: only forks `git stash list` when `refs/stash` exists.
+    pub async fn list_all_stashes(&self) -> AppResult<Vec<GlobalStashItem>> {
+        let repos = self.db.list_repositories(&RepoListQuery {
+            search: None,
+            group_id: None,
+            tag_id: None,
+            status_filter: None,
+            repo_type: None,
+            sort_by: Some("last_activity_at".to_string()),
+            limit: Some(1000),
+        })?;
+
+        let mut seen_common = HashSet::new();
+        let mut results = Vec::new();
+        for repo in repos {
+            if repo.is_missing || !repo.is_accessible {
+                continue;
+            }
+            if !seen_common.insert(repo.common_git_dir.clone()) {
+                continue;
+            }
+            let common = Path::new(&repo.common_git_dir);
+            let has_loose_stash = common.join("refs").join("stash").exists()
+                || common.join("logs").join("refs").join("stash").exists();
+            if !has_loose_stash {
+                continue;
+            }
+            if let Ok(items) = self.list_stashes(&repo.id).await {
+                let display_name = repo.custom_name.clone().unwrap_or_else(|| repo.name.clone());
+                for item in items {
+                    results.push(GlobalStashItem {
+                        repository_id: repo.id.clone(),
+                        repository_name: display_name.clone(),
+                        index: item.index,
+                        reference: item.reference,
+                        branch: item.branch,
+                        message: item.message,
+                        created_at: item.created_at,
+                    });
+                }
+            }
+        }
+        Ok(results)
+    }
 }
 
 fn extract_stash_branch(msg: &str) -> Option<String> {
@@ -1624,5 +2016,183 @@ mod tests {
         assert!(db.get_snapshot(&s1.id).is_ok(), "pinned snapshot must be preserved");
         assert!(db.get_snapshot(&s2.id).is_err(), "expired non-pinned snapshot must be removed");
         assert!(live_head(&repo_root).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn custom_name_graph_compare_tags_stashes_and_hunk_ops() {
+        use crate::services::git::diff::get_workspace_file_diff;
+        use crate::services::git::graph::{compare_branches, load_commit_graph};
+
+        let (_dir, repo_root, db, snapshots, writer, repo_id) = setup_fixture().await;
+
+        // 1. Custom display name (alias) persists across re-scans & search matches alias
+        db.set_repository_custom_name(&repo_id, Some("核心业务前端"))
+            .unwrap();
+        let renamed = db.get_repository_summary(&repo_id).unwrap();
+        assert_eq!(renamed.custom_name.as_deref(), Some("核心业务前端"));
+        let searched = db
+            .list_repositories(&RepoListQuery {
+                search: Some("核心业务".to_string()),
+                group_id: None,
+                tag_id: None,
+                status_filter: None,
+                repo_type: None,
+                sort_by: None,
+                limit: None,
+            })
+            .unwrap();
+        assert_eq!(searched.len(), 1);
+
+        // 2. Create a snapshot ref and verify Commit DAG excludes internal refs/gitpulse/*
+        let _snap = snapshots
+            .create_snapshot(&renamed, "manual", "不应出现在拓扑图", None)
+            .await
+            .unwrap();
+
+        // Create feature branch with 2 commits
+        writer
+            .create_branch(&repo_id, "feature/graph", None, true, None)
+            .await
+            .unwrap();
+        std::fs::write(repo_root.join("README.md"), "line1\nline2\nline3\nline4\n").unwrap();
+        writer
+            .stage_files(&repo_id, vec!["README.md".into()], false, None)
+            .await
+            .unwrap();
+        writer
+            .commit(&repo_id, "feat: add lines", false, None, None)
+            .await
+            .unwrap();
+
+        // Tag creation & listing
+        writer
+            .create_tag(&repo_id, "v0.4.0-rc1", None, Some("release candidate"), None)
+            .await
+            .unwrap();
+        let tags = writer.list_tags(&repo_id).await.unwrap();
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].name, "v0.4.0-rc1");
+        assert!(tags[0].is_annotated);
+
+        let graph = load_commit_graph(&repo_root, &repo_id, "核心业务前端", None, false, None, 50, 0)
+            .await
+            .unwrap();
+        assert_eq!(graph.nodes.len(), 2);
+        assert!(
+            graph
+                .nodes
+                .iter()
+                .all(|n| n.refs.iter().all(|r| !r.name.contains("gitpulse"))),
+            "internal snapshot refs must not appear in user commit graph"
+        );
+        assert!(graph.nodes[0].refs.iter().any(|r| r.kind == "tag" && r.name == "v0.4.0-rc1"));
+
+        // 3. Branch compare between main and feature/graph
+        let cmp = compare_branches(&repo_root, "main", "feature/graph")
+            .await
+            .unwrap();
+        assert_eq!(cmp.ahead_count, 1);
+        assert_eq!(cmp.behind_count, 0);
+        assert_eq!(cmp.files.len(), 1);
+        assert_eq!(cmp.files[0].path, "README.md");
+
+        // 4. Hunk-level diff, stage_hunk & discard_hunk
+        std::fs::write(repo_root.join("README.md"), "line1\nline2-edited\nline3\nline4\n").unwrap();
+        let diff = get_workspace_file_diff(&repo_root, "README.md", false)
+            .await
+            .unwrap();
+        assert_eq!(diff.hunks.len(), 1);
+        writer
+            .stage_hunk(&repo_id, &diff.hunks[0].patch, false, None)
+            .await
+            .unwrap();
+        let staged_diff = get_workspace_file_diff(&repo_root, "README.md", true)
+            .await
+            .unwrap();
+        assert_eq!(staged_diff.hunks.len(), 1);
+        writer
+            .stage_hunk(&repo_id, &staged_diff.hunks[0].patch, true, None)
+            .await
+            .unwrap();
+        writer
+            .discard_hunk(&repo_id, &diff.hunks[0].patch, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(repo_root.join("README.md")).unwrap(),
+            "line1\nline2\nline3\nline4\n"
+        );
+
+        // 5. Global Stash aggregation
+        std::fs::write(repo_root.join("README.md"), "stash test\n").unwrap();
+        writer
+            .stash_save(&repo_id, Some("wip stash"), false, None)
+            .await
+            .unwrap();
+        let all_stashes = writer.list_all_stashes().await.unwrap();
+        assert_eq!(all_stashes.len(), 1);
+        assert_eq!(all_stashes[0].repository_name, "核心业务前端");
+
+        // Delete tag
+        writer.delete_tag(&repo_id, "v0.4.0-rc1", None).await.unwrap();
+        assert!(writer.list_tags(&repo_id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn three_way_conflict_detection_and_resolution() {
+        use crate::services::git::conflicts::{get_conflict_file_detail, list_conflict_files};
+
+        let (_dir, repo_root, _db, _snapshots, writer, repo_id) = setup_fixture().await;
+
+        // Diverge two branches on the same line of README.md
+        writer
+            .create_branch(&repo_id, "branch-b", None, true, None)
+            .await
+            .unwrap();
+        std::fs::write(repo_root.join("README.md"), "from branch-b\n").unwrap();
+        writer
+            .stage_files(&repo_id, vec!["README.md".into()], false, None)
+            .await
+            .unwrap();
+        writer
+            .commit(&repo_id, "feat: b change", false, None, None)
+            .await
+            .unwrap();
+
+        writer.switch_branch(&repo_id, "main", None).await.unwrap();
+        std::fs::write(repo_root.join("README.md"), "from main\n").unwrap();
+        writer
+            .stage_files(&repo_id, vec!["README.md".into()], false, None)
+            .await
+            .unwrap();
+        writer
+            .commit(&repo_id, "feat: main change", false, None, None)
+            .await
+            .unwrap();
+
+        // Trigger merge conflict
+        let merge_res = writer.merge_branch(&repo_id, "branch-b", false, None).await;
+        assert!(merge_res.is_err(), "conflicting merge should return error");
+
+        let conflicts = list_conflict_files(&repo_root).await.unwrap();
+        assert_eq!(conflicts, vec!["README.md".to_string()]);
+
+        let detail = get_conflict_file_detail(&repo_root, "README.md")
+            .await
+            .unwrap();
+        assert_eq!(detail.blocks.len(), 1);
+        assert_eq!(detail.ours_content.as_deref(), Some("from main\n"));
+        assert_eq!(detail.theirs_content.as_deref(), Some("from branch-b\n"));
+
+        // Resolve conflict and stage
+        writer
+            .resolve_conflict_file(&repo_id, "README.md", "merged cleanly\n", true, None)
+            .await
+            .expect("resolve conflict");
+        assert!(list_conflict_files(&repo_root).await.unwrap().is_empty());
+        assert_eq!(
+            std::fs::read_to_string(repo_root.join("README.md")).unwrap(),
+            "merged cleanly\n"
+        );
     }
 }

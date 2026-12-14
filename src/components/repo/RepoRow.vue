@@ -22,6 +22,7 @@ const emit = defineEmits<{
   select: [repo: RepoSummary];
   toggleFavorite: [repo: RepoSummary];
   togglePinned: [repo: RepoSummary];
+  contextmenu: [event: MouseEvent, repo: RepoSummary];
 }>();
 
 const displayTime = computed(() => {
@@ -65,6 +66,7 @@ const typeTag = computed(() => {
         : 'border-transparent hover:border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]'
     "
     @click="emit('select', repo)"
+    @contextmenu.prevent="emit('contextmenu', $event, repo)"
     @keydown.enter="emit('select', repo)"
   >
     <!-- Left: Name, Group, Commit subject -->
@@ -81,7 +83,13 @@ const typeTag = computed(() => {
           aria-label="已收藏"
         />
         <span class="truncate text-[13px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-          {{ repo.name }}
+          {{ repo.customName || repo.name }}
+        </span>
+        <span
+          v-if="repo.customName"
+          class="hidden shrink-0 font-mono text-[10.5px] text-[var(--text-muted)] md:inline"
+        >
+          ({{ repo.name }})
         </span>
         <span
           v-if="typeTag"

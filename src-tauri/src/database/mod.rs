@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 const MIGRATION_0001: &str = include_str!("../../migrations/0001_init.sql");
 const MIGRATION_0002: &str = include_str!("../../migrations/0002_v2_foundation.sql");
 const MIGRATION_0003: &str = include_str!("../../migrations/0003_safety_and_write_ops.sql");
+const MIGRATION_0004: &str = include_str!("../../migrations/0004_v4_visual_git.sql");
 
 #[derive(Clone)]
 pub struct Database {
@@ -107,6 +108,7 @@ impl Database {
             (1, MIGRATION_0001),
             (2, MIGRATION_0002),
             (3, MIGRATION_0003),
+            (4, MIGRATION_0004),
         ];
         let mut conn = self.conn.lock().map_err(|_| {
             crate::error::AppError::Internal("数据库连接锁已损坏".to_string())

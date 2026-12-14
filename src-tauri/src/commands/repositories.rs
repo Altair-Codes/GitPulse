@@ -97,6 +97,15 @@ pub async fn set_repository_group(
 }
 
 #[tauri::command]
+pub async fn rename_repository(
+    db: State<'_, Database>,
+    repo_id: String,
+    custom_name: Option<String>,
+) -> AppResult<()> {
+    db.set_repository_custom_name(&repo_id, custom_name.as_deref())
+}
+
+#[tauri::command]
 pub async fn list_groups(db: State<'_, Database>) -> AppResult<Vec<RepoGroup>> {
     db.list_groups()
 }
