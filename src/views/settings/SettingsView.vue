@@ -38,9 +38,36 @@ async function handleAddExclusion() {
 </script>
 
 <template>
-  <div class="gp-scroll h-full w-full">
+  <div class="gp-scroll min-h-0 flex-1 w-full">
     <div class="mx-auto max-w-[880px] space-y-5 p-5">
-    <!-- Appearance & macOS Vibrancy -->
+      <!-- Top Quick Header (Version & Diagnostics) -->
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">系统偏好与自动化控制</h2>
+            <span class="rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--accent-pulse)]">
+              GitPulse v0.2.0
+            </span>
+          </div>
+          <p class="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+            下方可直接预览并应用仓库自动分组与多标签规则，或打开实时监听与数据库诊断面板
+          </p>
+        </div>
+
+        <button
+          type="button"
+          class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+          @click="appStore.diagnosticsOpen = true"
+        >
+          <Activity class="h-3.5 w-3.5 text-[var(--accent-pulse)]" />
+          监听与性能诊断
+        </button>
+      </div>
+
+      <!-- Auto Classification Rules (Primary Feature) -->
+      <ClassificationRulesPanel />
+
+      <!-- Appearance & macOS Vibrancy -->
     <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
       <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">外观与桌面材质</h2>
       <p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">
@@ -318,9 +345,6 @@ async function handleAddExclusion() {
         </button>
       </div>
     </section>
-
-    <!-- Auto Classification Rules -->
-    <ClassificationRulesPanel />
     </div>
   </div>
 </template>

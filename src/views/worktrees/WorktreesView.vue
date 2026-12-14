@@ -15,7 +15,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="gp-scroll h-full w-full">
+  <div class="gp-scroll min-h-0 flex-1 w-full">
     <div class="mx-auto max-w-[1160px] space-y-4 p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>

@@ -99,7 +99,7 @@ onMounted(loadDetail);
 </script>
 
 <template>
-  <div class="gp-scroll h-full w-full">
+  <div class="gp-scroll min-h-0 flex-1 w-full">
     <div class="mx-auto max-w-[1200px] space-y-5 p-5">
       <!-- Top Back Bar -->
       <div class="flex flex-wrap items-center justify-between gap-3">

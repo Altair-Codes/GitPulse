@@ -66,7 +66,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex h-full overflow-hidden">
+  <div class="flex min-h-0 flex-1 overflow-hidden">
     <div class="gp-scroll min-w-0 flex-1 p-5">
       <!-- Top Controls -->
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2.5">
