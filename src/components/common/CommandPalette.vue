@@ -21,18 +21,21 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Sparkles,
   SunMoon,
 } from "lucide-vue-next";
 import { useCommandPalette } from "@/composables/useCommandPalette";
 import { useAppStore } from "@/stores/app";
 import { useBatchStore } from "@/stores/batch";
 import { useRepositoriesStore } from "@/stores/repositories";
+import { useUpdaterStore } from "@/stores/updater";
 
 const router = useRouter();
 const { isOpen, closeCommandPalette } = useCommandPalette();
 const appStore = useAppStore();
 const batchStore = useBatchStore();
 const repoStore = useRepositoriesStore();
+const updaterStore = useUpdaterStore();
 
 const query = ref("");
 const activeIndex = ref(0);
@@ -69,6 +72,16 @@ const entries = computed<PaletteEntry[]>(() => {
       icon: Download,
       run: () => {
         void batchStore.oneClickSyncAll();
+      },
+    },
+    {
+      id: "act-check-update",
+      label: "检查应用更新 / 一键热更",
+      hint: "检查 GitHub Releases 新版本并自动下载升级",
+      group: "快捷操作",
+      icon: Sparkles,
+      run: () => {
+        void updaterStore.checkForUpdates({ silent: false, openDialogIfAvailable: true });
       },
     },
     {

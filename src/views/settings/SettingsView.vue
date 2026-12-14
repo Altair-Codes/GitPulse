@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Activity, Check, FolderPlus, Moon, Plus, RefreshCw, ShieldCheck, Sun, Trash2 } from "lucide-vue-next";
+import { Activity, Check, Download, FolderPlus, Moon, Plus, RefreshCw, ShieldCheck, Sparkles, Sun, Trash2 } from "lucide-vue-next";
 import { isTauriRuntime } from "@/api/client";
 import ClassificationRulesPanel from "@/components/settings/ClassificationRulesPanel.vue";
 import ColorSchemeSettingsPanel from "@/components/settings/ColorSchemeSettingsPanel.vue";
 import { currentThemePreset, THEME_PRESETS } from "@/composables/useTheme";
 import { useAppStore } from "@/stores/app";
+import { useUpdaterStore } from "@/stores/updater";
 import type { ThemeMode, VibrancyMode } from "@/types/ipc";
 
 const darkThemePresets = computed(() => THEME_PRESETS.filter((p) => p.appearance === "dark"));
 const lightThemePresets = computed(() => THEME_PRESETS.filter((p) => p.appearance === "light"));
 
 const appStore = useAppStore();
+const updaterStore = useUpdaterStore();
 const manualPath = ref("");
 const newExclusion = ref("");
 const newProtectedBranch = ref("");
@@ -63,28 +65,98 @@ async function handleAddExclusion() {
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
     <div class="mx-auto max-w-[880px] space-y-5 p-5">
-      <!-- Top Quick Header (Version & Diagnostics) -->
-      <div class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">
-        <div>
-          <div class="flex items-center gap-2">
-            <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">系统偏好与自动化控制</h2>
-            <span class="rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--accent-pulse)]">
-              GitPulse v0.4.0
-            </span>
+      <!-- Top Quick Header (Version, Updater & Diagnostics) -->
+      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">系统偏好与自动化控制</h2>
+              <span class="rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--accent-pulse)]">
+                GitPulse v{{ updaterStore.currentVersion }}
+              </span>
+            </div>
+            <p class="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+              支持应用内一键热更升级，下方也可直接预览并应用自动分组规则或打开性能诊断面板
+            </p>
           </div>
-          <p class="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
-            下方可直接预览并应用仓库自动分组与多标签规则，或打开实时监听与数据库诊断面板
-          </p>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border px-2.5 text-[12px] font-medium transition-colors disabled:opacity-50"
+              :class="
+                updaterStore.hasUpdate
+                  ? 'border-[var(--accent-pulse)]/45 bg-[var(--accent-pulse-bg)] text-[var(--accent-pulse)] hover:opacity-90'
+                  : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
+              "
+              :disabled="updaterStore.status === 'checking'"
+              @click="
+                updaterStore.hasUpdate
+                  ? (updaterStore.updateDialogOpen = true)
+                  : updaterStore.checkForUpdates({ silent: false, openDialogIfAvailable: true })
+              "
+            >
+              <RefreshCw
+                v-if="updaterStore.isBusy"
+                class="h-3.5 w-3.5 animate-spin"
+              />
+              <Download v-else-if="updaterStore.hasUpdate" class="h-3.5 w-3.5" />
+              <Sparkles v-else class="h-3.5 w-3.5 text-[var(--accent-cobalt)]" />
+              {{
+                updaterStore.status === "checking"
+                  ? "检查更新中..."
+                  : updaterStore.status === "downloading"
+                    ? `下载中 ${updaterStore.progressPercent}%`
+                    : updaterStore.status === "installing"
+                      ? "正在安装..."
+                      : updaterStore.hasUpdate
+                        ? `发现 v${updaterStore.availableVersion} · 一键热更`
+                        : "检查更新"
+              }}
+            </button>
+
+            <button
+              type="button"
+              class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+              @click="appStore.diagnosticsOpen = true"
+            >
+              <Activity class="h-3.5 w-3.5 text-[var(--accent-pulse)]" />
+              监听与性能诊断
+            </button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
-          @click="appStore.diagnosticsOpen = true"
+        <div
+          v-if="updaterStore.status !== 'idle'"
+          class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)]/60 pt-2 text-[11.5px]"
         >
-          <Activity class="h-3.5 w-3.5 text-[var(--accent-pulse)]" />
-          监听与性能诊断
-        </button>
+          <div class="text-[var(--text-secondary)]">
+            <template v-if="updaterStore.hasUpdate">
+              检测到新版本 <span class="font-mono font-semibold text-[var(--accent-pulse)]">v{{ updaterStore.availableVersion }}</span>
+              <span v-if="updaterStore.status === 'downloading'" class="ml-2 font-mono text-[var(--accent-cobalt)]">
+                ({{ updaterStore.progressPercent }}%)
+              </span>
+            </template>
+            <template v-else-if="updaterStore.status === 'up_to_date'">
+              当前已运行最新版本 <span class="font-mono text-[var(--accent-pulse)]">v{{ updaterStore.currentVersion }}</span>
+            </template>
+            <template v-else-if="updaterStore.status === 'checking'">
+              正在从 GitHub Releases 检查更新清单...
+            </template>
+            <template v-else-if="updaterStore.errorMessage">
+              <span class="text-[var(--accent-amber)]">检查失败：{{ updaterStore.errorMessage }}</span>
+            </template>
+          </div>
+
+          <button
+            v-if="updaterStore.hasUpdate && !updaterStore.isBusy"
+            type="button"
+            class="font-medium text-[var(--accent-pulse)] hover:underline"
+            @click="updaterStore.downloadAndInstallUpdate()"
+          >
+            立即下载并重启热更 →
+          </button>
+        </div>
       </div>
 
       <!-- Safety Snapshot & Write Guardrails (Phase 2) -->

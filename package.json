@@ -1,7 +1,7 @@
 {
   "name": "gitpulse",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.6.0",
   "type": "module",
   "description": "GitPulse (仓脉) - 跨平台本地 Git 仓库监控中枢",
   "scripts": {
@@ -19,6 +19,8 @@
     "@tauri-apps/plugin-dialog": "^2.2.0",
     "@tauri-apps/plugin-notification": "^2.2.2",
     "@tauri-apps/plugin-opener": "^2.2.6",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "echarts": "^5.6.0",
     "lucide-vue-next": "^0.511.0",
     "pinia": "^3.0.2",

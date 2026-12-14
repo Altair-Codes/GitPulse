@@ -54,7 +54,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build macOS DMG
+      - name: Build macOS DMG & Updater Bundle
         shell: bash
         env:
           CI: "true"
@@ -64,19 +64,30 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          APP_VER="$(node -p "require('./package.json').version")"
+          MACOS_DIR="src-tauri/target/${{ matrix.target }}/release/bundle/macos"
           if [ -n "${APPLE_CERTIFICATE:-}" ]; then
-            npm run tauri -- build --target ${{ matrix.target }} --bundles dmg
+            npm run tauri -- build --target ${{ matrix.target }} --bundles app,dmg
           else
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
             npm run tauri -- build --target ${{ matrix.target }} --bundles app
 
-            APP_DIR="src-tauri/target/${{ matrix.target }}/release/bundle/macos/GitPulse.app"
+            APP_DIR="$MACOS_DIR/GitPulse.app"
             DMG_DIR="src-tauri/target/${{ matrix.target }}/release/bundle/dmg"
             STAGE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle/dmg_stage"
 
             codesign --force --deep --sign - "$APP_DIR"
             codesign --verify --deep --strict --verbose=2 "$APP_DIR"
+
+            # Repackage updater tarball from the ad-hoc signed .app and sign it cleanly
+            rm -f "$MACOS_DIR/GitPulse.app.tar.gz" "$MACOS_DIR/GitPulse.app.tar.gz.sig"
+            COPYFILE_DISABLE=1 tar -czf "$MACOS_DIR/GitPulse.app.tar.gz" -C "$MACOS_DIR" GitPulse.app
+            if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+              npx tauri signer sign --app-version "$APP_VER" "$MACOS_DIR/GitPulse.app.tar.gz"
+            fi
 
             rm -rf "$STAGE_DIR" "$DMG_DIR"
             mkdir -p "$STAGE_DIR" "$DMG_DIR"
@@ -90,15 +101,22 @@ jobs:
         shell: bash
         run: |
           LABEL="${GITHUB_REF_NAME:-${{ inputs.version_label }}}"
+          MACOS_DIR="src-tauri/target/${{ matrix.target }}/release/bundle/macos"
           mkdir -p release-assets
-          find src-tauri/target/${{ matrix.target }}/release/bundle/dmg -name "*.dmg" -exec cp {} "release-assets/GitPulse_${LABEL}_${{ matrix.artifact_arch }}.dmg" \;
+          find "src-tauri/target/${{ matrix.target }}/release/bundle/dmg" -name "*.dmg" -exec cp {} "release-assets/GitPulse_${LABEL}_${{ matrix.artifact_arch }}.dmg" \;
+          if [ -f "$MACOS_DIR/GitPulse.app.tar.gz" ]; then
+            cp "$MACOS_DIR/GitPulse.app.tar.gz" "release-assets/GitPulse_${LABEL}_${{ matrix.artifact_arch }}.app.tar.gz"
+          fi
+          if [ -f "$MACOS_DIR/GitPulse.app.tar.gz.sig" ]; then
+            cp "$MACOS_DIR/GitPulse.app.tar.gz.sig" "release-assets/GitPulse_${LABEL}_${{ matrix.artifact_arch }}.app.tar.gz.sig"
+          fi
           ls -lh release-assets
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.artifact_arch }}
-          path: release-assets/*.dmg
+          path: release-assets/*
 
   build-windows:
     runs-on: windows-latest
@@ -134,6 +152,8 @@ jobs:
       - name: Build Windows NSIS & MSI
         env:
           CI: "true"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis,msi
 
       - name: Stage Windows artifacts
@@ -142,6 +162,7 @@ jobs:
           $label = if ($env:GITHUB_REF_NAME -and $env:GITHUB_REF_NAME -like "v*") { $env:GITHUB_REF_NAME } else { "${{ inputs.version_label }}" }
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
           Get-ChildItem -Path "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis" -Filter "*.exe" | ForEach-Object { Copy-Item $_.FullName "release-assets/GitPulse_${label}_Windows_x64_setup.exe" }
+          Get-ChildItem -Path "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis" -Filter "*.exe.sig" | ForEach-Object { Copy-Item $_.FullName "release-assets/GitPulse_${label}_Windows_x64_setup.exe.sig" }
           Get-ChildItem -Path "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi" -Filter "*.msi" | ForEach-Object { Copy-Item $_.FullName "release-assets/GitPulse_${label}_Windows_x64.msi" }
           Get-ChildItem release-assets
 
@@ -160,6 +181,53 @@ jobs:
         with:
           path: dist-artifacts
           merge-multiple: true
+
+      - name: Generate latest.json updater manifest
+        env:
+          TAG_LABEL: ${{ github.ref_name }}
+          INPUT_LABEL: ${{ inputs.version_label }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          from pathlib import Path
+
+          dist = Path("dist-artifacts")
+          tag = os.environ.get("TAG_LABEL", "")
+          if not tag.startswith("v"):
+              tag = os.environ.get("INPUT_LABEL", "v0.6.0")
+          version = tag.lstrip("v")
+          repo = os.environ["REPO_SLUG"]
+          base_url = f"https://github.com/{repo}/releases/download/{tag}"
+
+          platform_files = {
+              "darwin-aarch64": f"GitPulse_{tag}_macOS_arm64.app.tar.gz",
+              "darwin-x86_64": f"GitPulse_{tag}_macOS_x64.app.tar.gz",
+              "windows-x86_64": f"GitPulse_{tag}_Windows_x64_setup.exe",
+          }
+
+          platforms = {}
+          for plat, fname in platform_files.items():
+              pkg_path = dist / fname
+              sig_path = dist / f"{fname}.sig"
+              if not pkg_path.is_file() or not sig_path.is_file():
+                  raise SystemExit(f"Missing updater artifact or signature for {plat}: {pkg_path} / {sig_path}")
+              platforms[plat] = {
+                  "signature": sig_path.read_text(encoding="utf-8").strip(),
+                  "url": f"{base_url}/{fname}",
+              }
+
+          manifest = {
+              "version": version,
+              "notes": f"GitPulse {tag} 已发布，支持应用内一键热更升级。",
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": platforms,
+          }
+          (dist / "latest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          print((dist / "latest.json").read_text(encoding="utf-8"))
+          PY
 
       - name: Generate SHA256 checksums
         run: |

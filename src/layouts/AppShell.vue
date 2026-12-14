@@ -23,6 +23,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Sparkles,
   Workflow,
 } from "lucide-vue-next";
 import ThemeToggle from "@/components/common/ThemeToggle.vue";
@@ -30,6 +31,7 @@ import CommandPalette from "@/components/common/CommandPalette.vue";
 import DiagnosticsModal from "@/components/common/DiagnosticsModal.vue";
 import GlobalSyncPanel from "@/components/common/GlobalSyncPanel.vue";
 import ToastHost from "@/components/common/ToastHost.vue";
+import UpdateModal from "@/components/common/UpdateModal.vue";
 import RepoDetailDrawer from "@/components/repo/RepoDetailDrawer.vue";
 import OnboardingWizard from "@/components/onboarding/OnboardingWizard.vue";
 import { useCommandPalette } from "@/composables/useCommandPalette";
@@ -38,6 +40,7 @@ import { useAppStore } from "@/stores/app";
 import { useBatchStore } from "@/stores/batch";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useSafetyStore } from "@/stores/safety";
+import { useUpdaterStore } from "@/stores/updater";
 
 const route = useRoute();
 const router = useRouter();
@@ -45,6 +48,7 @@ const appStore = useAppStore();
 const batchStore = useBatchStore();
 const repoStore = useRepositoriesStore();
 const safetyStore = useSafetyStore();
+const updaterStore = useUpdaterStore();
 const { openCommandPalette } = useCommandPalette();
 
 const isGlobalSyncing = computed(
@@ -443,6 +447,29 @@ onUnmounted(() => {
 
           <div class="flex items-center gap-2">
             <button
+              v-if="updaterStore.hasUpdate"
+              type="button"
+              class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--accent-amber)]/45 bg-[var(--accent-amber-bg)]/60 px-2.5 text-[11.5px] font-medium text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]"
+              title="发现新版本，点击查看更新并一键热更"
+              @click="updaterStore.updateDialogOpen = true"
+            >
+              <RefreshCw
+                v-if="updaterStore.status === 'downloading' || updaterStore.status === 'installing'"
+                class="h-3.5 w-3.5 animate-spin"
+              />
+              <Sparkles v-else class="h-3.5 w-3.5" />
+              <span class="hidden sm:inline">
+                {{
+                  updaterStore.status === "downloading"
+                    ? `更新中 ${updaterStore.progressPercent}%`
+                    : updaterStore.status === "installing"
+                      ? "安装更新中..."
+                      : `新版本 v${updaterStore.availableVersion}`
+                }}
+              </span>
+            </button>
+
+            <button
               type="button"
               class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border px-2.5 text-[11.5px] font-medium transition-colors"
               :class="
@@ -559,6 +586,7 @@ onUnmounted(() => {
     <CommandPalette />
     <DiagnosticsModal />
     <GlobalSyncPanel />
+    <UpdateModal />
     <OnboardingWizard />
     <ToastHost />
   </div>
