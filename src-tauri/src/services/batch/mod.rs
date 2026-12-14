@@ -894,6 +894,9 @@ mod tests {
     fn init_repo(dir: &Path) {
         std::fs::create_dir_all(dir).unwrap();
         git(dir, &["init", "-b", "develop_sq"]);
+        git(dir, &["config", "user.name", "Tester"]);
+        git(dir, &["config", "user.email", "tester@example.com"]);
+        git(dir, &["config", "core.autocrlf", "false"]);
         std::fs::write(dir.join("README.md"), "hello\n").unwrap();
         git(dir, &["add", "README.md"]);
         git(dir, &["commit", "-m", "chore: init"]);

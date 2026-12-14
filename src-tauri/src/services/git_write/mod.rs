@@ -1742,6 +1742,9 @@ mod tests {
         )
         .await
         .unwrap();
+        let _ = run_git_write_raw(&repo_root, &["config", "core.autocrlf", "false"], &[], 5)
+            .await
+            .unwrap();
 
         std::fs::write(repo_root.join(".gitignore"), "ignored.log\n").unwrap();
         std::fs::write(repo_root.join("README.md"), "hello v1\n").unwrap();
@@ -1825,6 +1828,9 @@ mod tests {
         )
         .await
         .unwrap();
+        let _ = run_git_write_raw(&repo_root, &["config", "core.autocrlf", "false"], &[], 5)
+            .await
+            .unwrap();
         std::fs::write(repo_root.join("README.md"), "v1\n").unwrap();
         let _ = run_git_write_raw(&repo_root, &["add", "README.md"], &[], 10).await.unwrap();
         let _ = run_git_write_raw(&repo_root, &["commit", "-m", "c1"], &[], 10)
@@ -1904,11 +1910,15 @@ mod tests {
             .await
             .expect("restore workspace");
         assert_eq!(
-            std::fs::read_to_string(repo_root.join("app.txt")).unwrap(),
+            std::fs::read_to_string(repo_root.join("app.txt"))
+                .unwrap()
+                .replace("\r\n", "\n"),
             "wip uncommitted edit\n"
         );
         assert_eq!(
-            std::fs::read_to_string(repo_root.join("wip-untracked.md")).unwrap(),
+            std::fs::read_to_string(repo_root.join("wip-untracked.md"))
+                .unwrap()
+                .replace("\r\n", "\n"),
             "lost on hard reset? no!\n"
         );
         assert_eq!(live_head(&repo_root).await.unwrap(), commit_before_reset);
@@ -2119,7 +2129,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(
-            std::fs::read_to_string(repo_root.join("README.md")).unwrap(),
+            std::fs::read_to_string(repo_root.join("README.md"))
+                .unwrap()
+                .replace("\r\n", "\n"),
             "line1\nline2\nline3\nline4\n"
         );
 

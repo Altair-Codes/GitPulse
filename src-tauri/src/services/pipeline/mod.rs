@@ -747,6 +747,9 @@ mod tests {
         // Repo 1: clean merge from develop_sq -> master_sq
         std::fs::create_dir_all(&clean_repo).unwrap();
         git(&clean_repo, &["init", "-b", "master_sq"]);
+        git(&clean_repo, &["config", "user.name", "Tester"]);
+        git(&clean_repo, &["config", "user.email", "tester@example.com"]);
+        git(&clean_repo, &["config", "core.autocrlf", "false"]);
         std::fs::write(clean_repo.join("app.txt"), "v1\n").unwrap();
         git(&clean_repo, &["add", "app.txt"]);
         git(&clean_repo, &["commit", "-m", "chore: init"]);
@@ -758,6 +761,9 @@ mod tests {
         // Repo 2: real conflicting edits on develop_sq vs master_sq
         std::fs::create_dir_all(&conflict_repo).unwrap();
         git(&conflict_repo, &["init", "-b", "master_sq"]);
+        git(&conflict_repo, &["config", "user.name", "Tester"]);
+        git(&conflict_repo, &["config", "user.email", "tester@example.com"]);
+        git(&conflict_repo, &["config", "core.autocrlf", "false"]);
         std::fs::write(conflict_repo.join("shared.txt"), "base\n").unwrap();
         git(&conflict_repo, &["add", "shared.txt"]);
         git(&conflict_repo, &["commit", "-m", "chore: init"]);
@@ -822,9 +828,9 @@ mod tests {
             .execute_stage(&saved.id, "stage-prod", None, Some("master_sq"), None)
             .await
             .unwrap();
-        assert_eq!(run.succeeded_count, 1);
-        assert_eq!(run.skipped_count, 1);
-        assert_eq!(run.failed_count, 0);
+        assert_eq!(run.succeeded_count, 1, "unexpected pipeline results: {:?}", run.results);
+        assert_eq!(run.skipped_count, 1, "unexpected pipeline results: {:?}", run.results);
+        assert_eq!(run.failed_count, 0, "unexpected pipeline results: {:?}", run.results);
         let clean_run = run.results.iter().find(|r| r.repository_id == clean_id).unwrap();
         assert_eq!(clean_run.status, "succeeded");
         assert!(clean_run.snapshot_id.is_some());
