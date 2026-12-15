@@ -289,7 +289,7 @@ const svgWidth = computed(() => {
       <IdeaRefPillGroup v-if="row.node.refs.length > 0" :refs="row.node.refs" />
 
       <!-- Author & Relative Time (Right Aligned, IDEA Log style) -->
-      <div class="hidden w-[92px] shrink-0 truncate text-right text-[11.5px] text-[var(--text-secondary)] sm:block">
+      <div class="hidden w-[92px] shrink-0 truncate text-right text-[11.5px] text-[var(--text-secondary)] @min-[620px]:block">
         {{ row.node.authorName }}
       </div>
       <div class="w-[82px] shrink-0 text-right font-mono tabular-nums text-[11px] text-[var(--text-muted)]">

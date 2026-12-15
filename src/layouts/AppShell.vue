@@ -525,7 +525,8 @@ onUnmounted(() => {
 
         <!-- Main Route + Optional Right Drawer -->
         <div class="flex min-h-0 flex-1 overflow-hidden">
-          <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <!-- @container：页面内响应式统一按主内容区实际宽度（扣除侧栏与详情抽屉）判断，而非窗口视口 -->
+          <main class="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <router-view v-slot="{ Component }">
               <Transition name="gp-view" mode="out-in">
                 <component :is="Component" />

@@ -13,6 +13,7 @@ const repoStore = useRepositoriesStore();
 const { resolvedTheme } = useTheme();
 
 const chartEl = ref<HTMLElement | null>(null);
+let chartResizeObserver: ResizeObserver | null = null;
 const useRawScope = ref(false);
 let chartInstance: echarts.ECharts | null = null;
 
@@ -243,10 +244,18 @@ watch(
 onMounted(async () => {
   await statsStore.load(7);
   renderChart();
-  window.addEventListener("resize", handleResize);
+  // 监听图表容器自身尺寸：侧边栏模式切换、详情抽屉拖拽不会触发 window resize
+  if (chartEl.value && typeof ResizeObserver !== "undefined") {
+    chartResizeObserver = new ResizeObserver(handleResize);
+    chartResizeObserver.observe(chartEl.value);
+  } else {
+    window.addEventListener("resize", handleResize);
+  }
 });
 
 onUnmounted(() => {
+  chartResizeObserver?.disconnect();
+  chartResizeObserver = null;
   window.removeEventListener("resize", handleResize);
   chartInstance?.dispose();
   chartInstance = null;
@@ -318,7 +327,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Summary Strip -->
-    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="grid grid-cols-2 gap-3 @min-[760px]:grid-cols-4">
       <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
         <div class="text-[12px] text-[var(--text-secondary)]">活跃项目</div>
         <div class="mt-1.5 font-mono text-[24px] font-semibold tabular-nums text-[var(--text-primary)]">
@@ -466,7 +475,7 @@ onUnmounted(() => {
     </section>
 
     <!-- Type & Origin Breakdown -->
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div class="grid grid-cols-1 gap-4 @min-[720px]:grid-cols-2">
       <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
         <h3 class="mb-3 text-[13px] font-semibold text-[var(--text-primary)]">Commit 类型分布</h3>
         <div v-if="statsStore.summary.commitTypeBreakdown.length === 0" class="py-4 text-center text-[12px] text-[var(--text-muted)]">

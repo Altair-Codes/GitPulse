@@ -274,7 +274,7 @@ onMounted(async () => {
 <template>
   <div class="flex min-h-0 flex-1 overflow-hidden">
     <!-- Left Pipelines List -->
-    <aside class="flex w-[270px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-card)]/60">
+    <aside class="flex w-[clamp(200px,30%,270px)] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-card)]/60">
       <div class="flex items-center justify-between border-b border-[var(--border-subtle)] px-3.5 py-3">
         <div class="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-primary)]">
           <Workflow class="h-4 w-4 text-[#f97316]" />

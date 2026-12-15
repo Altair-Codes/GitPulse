@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useVirtualizer } from "@tanstack/vue-virtual";
 import { ArrowDown, ArrowUp, Download, Pin, RefreshCw, Star } from "lucide-vue-next";
 import StatusBadge from "@/components/common/StatusBadge.vue";
@@ -50,6 +50,32 @@ const rowVirtualizer = useVirtualizer(
 const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems());
 const totalSize = computed(() => rowVirtualizer.value.getTotalSize());
 
+// 表头不在滚动容器内：测量行区域滚动条实际占位宽度，补偿到表头右内边距，保证各列严格对齐（Windows / 经典滚动条）
+const scrollbarWidth = ref(0);
+let scrollbarObserver: ResizeObserver | null = null;
+
+function measureScrollbar() {
+  const el = scrollContainerRef.value;
+  scrollbarWidth.value = el ? Math.max(0, el.offsetWidth - el.clientWidth) : 0;
+}
+
+watch(
+  [scrollContainerRef, totalSize],
+  ([el]) => {
+    if (el && !scrollbarObserver && typeof ResizeObserver !== "undefined") {
+      scrollbarObserver = new ResizeObserver(measureScrollbar);
+      scrollbarObserver.observe(el);
+    }
+    requestAnimationFrame(measureScrollbar);
+  },
+  { flush: "post" }
+);
+
+onBeforeUnmount(() => {
+  scrollbarObserver?.disconnect();
+  scrollbarObserver = null;
+});
+
 function dirtyCount(repo: RepoSummary): number {
   return (
     repo.status.stagedCount +
@@ -83,34 +109,37 @@ function shortenPath(p: string): string {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col">
+  <div class="gp-table-root flex h-full min-h-0 flex-col">
     <!-- Sticky Header -->
-    <div class="flex h-8 shrink-0 items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 px-4 text-[11px] font-medium text-[var(--text-muted)]">
+    <div
+      class="flex h-8 shrink-0 items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 px-4 text-[11px] font-medium text-[var(--text-muted)]"
+      :style="scrollbarWidth ? { paddingRight: `calc(1rem + ${scrollbarWidth}px)` } : undefined"
+    >
       <button
         type="button"
-        class="flex min-w-[150px] flex-[2.4] items-center gap-1 text-left hover:text-[var(--text-primary)]"
+        class="gp-col-name flex items-center gap-1 text-left hover:text-[var(--text-primary)]"
         @click="emit('sortChange', 'name')"
       >
         <span>仓库名称</span>
         <span v-if="sortBy === 'name'" class="text-[var(--accent-cobalt)]">A-Z</span>
       </button>
 
-      <div v-if="columns.branch" class="hidden w-[210px] shrink-0 lg:block xl:w-[258px]">分支状态</div>
-      <div v-if="columns.dirty" class="hidden w-[72px] shrink-0 text-right sm:block">工作区</div>
-      <div v-if="columns.sync" class="w-[104px] shrink-0 text-right">推送/状态</div>
-      <div v-if="columns.fetch" class="hidden w-[78px] shrink-0 text-right lg:block">最近 Fetch</div>
+      <div v-if="columns.branch" class="gp-col-branch items-center">分支状态</div>
+      <div v-if="columns.dirty" class="gp-col-dirty items-center justify-end">工作区</div>
+      <div v-if="columns.sync" class="gp-col-sync flex items-center justify-end">推送/状态</div>
+      <div v-if="columns.fetch" class="gp-col-fetch items-center justify-end whitespace-nowrap">最近 Fetch</div>
 
       <button
         v-if="columns.time"
         type="button"
-        class="flex w-[84px] shrink-0 items-center justify-end gap-1 hover:text-[var(--text-primary)]"
+        class="gp-col-time flex items-center justify-end gap-1 whitespace-nowrap hover:text-[var(--text-primary)]"
         @click="emit('sortChange', 'last_commit_at')"
       >
         <span>{{ sortBy === 'last_modified_at' ? '修改' : sortBy === 'last_activity_at' ? '活动' : '最后提交' }}</span>
         <span v-if="sortBy !== 'name'" class="text-[var(--accent-cobalt)]">↓</span>
       </button>
 
-      <div class="w-[100px] shrink-0 text-right">操作</div>
+      <div class="gp-col-actions flex items-center justify-end">操作</div>
     </div>
 
     <!-- Virtualized Rows -->
@@ -136,7 +165,7 @@ function shortenPath(p: string): string {
             @keydown.enter="emit('select', repositories[vRow.index])"
           >
             <!-- Repo Name + Path + Tags -->
-            <div class="min-w-[150px] flex-[2.4] overflow-hidden">
+            <div class="gp-col-name overflow-hidden">
               <div class="flex items-center gap-1.5">
                 <Pin
                   v-if="repositories[vRow.index].isPinned"
@@ -151,19 +180,19 @@ function shortenPath(p: string): string {
                 </span>
                 <span
                   v-if="repositories[vRow.index].customName"
-                  class="hidden shrink-0 truncate font-mono text-[10px] text-[var(--text-muted)] xl:inline"
+                  class="hidden shrink-0 truncate font-mono text-[10px] text-[var(--text-muted)] @min-[1000px]:inline"
                 >
                   ({{ repositories[vRow.index].name }})
                 </span>
                 <span
                   v-if="platformLabel(repositories[vRow.index].remotePlatform)"
-                  class="hidden shrink-0 rounded bg-[var(--surface-subtle)] px-1 py-0 text-[9.5px] text-[var(--text-muted)] xl:inline"
+                  class="hidden shrink-0 rounded bg-[var(--surface-subtle)] px-1 py-0 text-[9.5px] text-[var(--text-muted)] @min-[1000px]:inline"
                 >
                   {{ platformLabel(repositories[vRow.index].remotePlatform) }}
                 </span>
                 <span
                   v-if="repositories[vRow.index].groupName"
-                  class="hidden shrink-0 rounded bg-[var(--surface-subtle)] px-1.5 py-0 text-[10px] text-[var(--text-secondary)] sm:inline"
+                  class="hidden shrink-0 rounded bg-[var(--surface-subtle)] px-1.5 py-0 text-[10px] text-[var(--text-secondary)] @min-[560px]:inline"
                 >
                   {{ repositories[vRow.index].groupName }}
                 </span>
@@ -171,7 +200,7 @@ function shortenPath(p: string): string {
                   <span
                     v-for="tag in repositories[vRow.index].tags.slice(0, 2)"
                     :key="tag.id"
-                    class="hidden shrink-0 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0 text-[10px] text-[var(--text-secondary)] lg:inline"
+                    class="hidden shrink-0 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-1.5 py-0 text-[10px] text-[var(--text-secondary)] @min-[820px]:inline"
                   >
                     {{ tag.name }}
                   </span>
@@ -187,11 +216,12 @@ function shortenPath(p: string): string {
             </div>
 
             <!-- Dual Branch Capsules -->
-            <div v-if="columns.branch" class="hidden w-[210px] shrink-0 items-center gap-1 overflow-hidden lg:flex xl:w-[258px]">
+            <div v-if="columns.branch" class="gp-col-branch items-center gap-1 overflow-hidden">
               <IdeaRefPillGroup
                 v-if="repositories[vRow.index].branchBadges && repositories[vRow.index].branchBadges.length > 0"
                 :refs="repositories[vRow.index].branchBadges"
                 compact
+                fit
                 :max-pills="2"
               />
               <span
@@ -205,7 +235,7 @@ function shortenPath(p: string): string {
             </div>
 
             <!-- Workspace Dirty Count -->
-            <div v-if="columns.dirty" class="hidden w-[72px] shrink-0 text-right font-mono tabular-nums text-[11.5px] sm:block">
+            <div v-if="columns.dirty" class="gp-col-dirty items-center justify-end font-mono tabular-nums text-[11.5px]">
               <span
                 v-if="dirtyCount(repositories[vRow.index]) > 0"
                 class="rounded bg-[var(--accent-amber-bg)] px-1.5 py-0.5 text-[var(--accent-amber)]"
@@ -217,7 +247,7 @@ function shortenPath(p: string): string {
             </div>
 
             <!-- Push/Sync Status -->
-            <div v-if="columns.sync" class="flex w-[104px] shrink-0 items-center justify-end gap-1">
+            <div v-if="columns.sync" class="gp-col-sync flex items-center justify-end gap-1">
               <span
                 v-if="repositories[vRow.index].status.aheadCount > 0"
                 class="inline-flex items-center gap-0.5 rounded bg-[var(--accent-cobalt-bg)] px-1.5 py-0.5 font-mono tabular-nums text-[11px] text-[var(--accent-cobalt)]"
@@ -240,17 +270,17 @@ function shortenPath(p: string): string {
             </div>
 
             <!-- Last Fetch -->
-            <div v-if="columns.fetch" class="hidden w-[78px] shrink-0 text-right tabular-nums text-[11px] text-[var(--text-muted)] lg:block">
+            <div v-if="columns.fetch" class="gp-col-fetch items-center justify-end whitespace-nowrap tabular-nums text-[11px] text-[var(--text-muted)]">
               {{ repositories[vRow.index].status.lastFetchAt ? formatRelativeTime(repositories[vRow.index].status.lastFetchAt) : "—" }}
             </div>
 
             <!-- Time -->
-            <div v-if="columns.time" class="w-[84px] shrink-0 text-right tabular-nums text-[11px] text-[var(--text-muted)]">
+            <div v-if="columns.time" class="gp-col-time flex items-center justify-end whitespace-nowrap tabular-nums text-[11px] text-[var(--text-muted)]">
               {{ displayTime(repositories[vRow.index]) }}
             </div>
 
             <!-- Actions -->
-            <div class="flex w-[100px] shrink-0 items-center justify-end gap-1" @click.stop>
+            <div class="gp-col-actions flex items-center justify-end gap-1" @click.stop>
               <button
                 type="button"
                 class="gp-pressable rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--accent-pulse)] disabled:opacity-50"
@@ -284,3 +314,86 @@ function shortenPath(p: string): string {
     </div>
   </div>
 </template>
+
+<style scoped>
+/*
+ * 列宽与显隐基于表格自身容器宽度（而非窗口视口），
+ * 侧边栏展开 / 右侧详情抽屉拖拽挤压时也能正确降级，不再出现右侧列被裁切。
+ * 表头与行共用同一组列类，保证对齐。
+ */
+.gp-table-root {
+  container-type: inline-size;
+}
+
+.gp-col-name {
+  flex: 1.6 1 0%;
+  min-width: 140px;
+}
+
+/* 分支列可伸缩：宽屏完整展示双胶囊，窄屏胶囊内部省略号截断 */
+.gp-col-branch {
+  display: none;
+  flex: 1 1 0%;
+  min-width: 180px;
+  max-width: 420px;
+}
+
+.gp-col-dirty {
+  display: none;
+  flex-shrink: 0;
+  width: 64px;
+}
+
+.gp-col-sync {
+  flex-shrink: 0;
+  width: 96px;
+}
+
+.gp-col-fetch {
+  display: none;
+  flex-shrink: 0;
+  width: 76px;
+}
+
+.gp-col-time {
+  flex-shrink: 0;
+  width: 76px;
+}
+
+.gp-col-actions {
+  flex-shrink: 0;
+  width: 84px;
+}
+
+/* 渐进降级：优先保留 名称 / 推送状态 / 分支 / 时间 / 操作，其次工作区，最后 Fetch */
+@container (min-width: 680px) {
+  .gp-col-branch {
+    display: flex;
+  }
+}
+
+@container (min-width: 780px) {
+  .gp-col-dirty {
+    display: flex;
+  }
+}
+
+@container (min-width: 1000px) {
+  .gp-col-fetch {
+    display: flex;
+  }
+}
+
+@container (max-width: 519px) {
+  .gp-col-time {
+    display: none;
+  }
+}
+
+/* 极窄（抽屉拉宽到极限）时隐藏操作列，右键菜单仍可完成同步/收藏/打开 */
+@container (max-width: 399px) {
+  .gp-col-actions {
+    display: none;
+  }
+}
+</style>

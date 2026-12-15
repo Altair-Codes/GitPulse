@@ -62,7 +62,7 @@ onMounted(() => {
               {{ group.items.length }} 个工作区
             </span>
           </button>
-          <span class="hidden max-w-[420px] truncate font-mono text-[11px] text-[var(--text-muted)] md:inline">
+          <span class="hidden max-w-[420px] truncate font-mono text-[11px] text-[var(--text-muted)] @min-[720px]:inline">
             {{ group.commonGitDir }}
           </span>
         </div>

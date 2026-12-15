@@ -306,7 +306,7 @@ function buildRulesSummaryForCopy(): string {
           </button>
         </div>
 
-        <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[180px_1fr]">
+        <div class="mt-3 grid grid-cols-1 gap-2 @min-[560px]:grid-cols-[180px_1fr]">
           <div>
             <input
               v-model="composerScope"
@@ -358,7 +358,7 @@ function buildRulesSummaryForCopy(): string {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        <div class="grid grid-cols-1 gap-2.5 @min-[720px]:grid-cols-2">
           <div
             v-for="rule in rules"
             :key="rule.id"

@@ -92,7 +92,7 @@ onMounted(() => {
   <div class="gp-scroll min-h-0 flex-1 w-full">
     <div class="mx-auto max-w-[1240px] space-y-4 p-5">
       <!-- KPI Header Strip -->
-      <section class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <section class="grid grid-cols-1 gap-3 @min-[560px]:grid-cols-3">
         <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">
           <div class="text-[11.5px] text-[var(--text-muted)]">本地恢复点总数</div>
           <div class="mt-1 flex items-baseline gap-2 font-mono tabular-nums">

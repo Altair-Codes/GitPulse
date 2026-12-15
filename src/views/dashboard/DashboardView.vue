@@ -76,7 +76,7 @@ function goWithFilter(statusFilter: string) {
   <div class="gp-scroll min-h-0 flex-1 w-full">
     <div class="w-full space-y-4 p-5">
     <!-- KPI Strip -->
-    <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section class="grid grid-cols-2 gap-3 @min-[760px]:grid-cols-4">
       <button
         type="button"
         class="gp-pressable rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 text-left hover:border-[var(--border-strong)]"

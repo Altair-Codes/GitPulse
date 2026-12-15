@@ -317,7 +317,7 @@ async function handleAddExclusion() {
             <Moon class="h-3.5 w-3.5 text-[#818cf8]" />
             <span>夜晚深色主题（{{ darkThemePresets.length }} 套）</span>
           </div>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+          <div class="grid grid-cols-1 gap-2 @min-[480px]:grid-cols-2 @min-[680px]:grid-cols-3 @min-[900px]:grid-cols-5">
             <button
               v-for="preset in darkThemePresets"
               :key="preset.id"
@@ -382,7 +382,7 @@ async function handleAddExclusion() {
             <Sun class="h-3.5 w-3.5 text-[#f59e0b]" />
             <span>白日浅色主题（{{ lightThemePresets.length }} 套）</span>
           </div>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+          <div class="grid grid-cols-1 gap-2 @min-[480px]:grid-cols-2 @min-[680px]:grid-cols-3 @min-[900px]:grid-cols-5">
             <button
               v-for="preset in lightThemePresets"
               :key="preset.id"

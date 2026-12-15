@@ -188,7 +188,7 @@ onMounted(loadRules);
     <!-- Create Rule Form -->
     <div
       v-if="showCreate"
-      class="mt-3 grid grid-cols-1 gap-2.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 p-3 text-[12px] sm:grid-cols-2"
+      class="mt-3 grid grid-cols-1 gap-2.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 p-3 text-[12px] @min-[480px]:grid-cols-2"
     >
       <input
         v-model="newRule.name"
@@ -216,7 +216,7 @@ onMounted(loadRules);
         v-model="newRule.pattern"
         type="text"
         placeholder="匹配值（如：^roc- 或 /company-project-folder/ 或 pom.xml）"
-        class="h-7 rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 font-mono text-[var(--text-primary)] focus:outline-none sm:col-span-2"
+        class="h-7 rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 font-mono text-[var(--text-primary)] focus:outline-none @min-[480px]:col-span-2"
       />
       <select v-model="newRule.targetGroupId" class="gp-select">
         <option value="">不设置主分组（仅打标签）</option>

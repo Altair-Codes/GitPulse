@@ -703,7 +703,7 @@ onUnmounted(() => {
 
           <div class="flex min-h-0 flex-1 overflow-hidden">
             <!-- Left Files List -->
-            <div class="gp-scroll w-[250px] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--surface-card)] p-2 text-[11.5px]">
+            <div class="gp-scroll w-[clamp(180px,32%,250px)] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--surface-card)] p-2 text-[11.5px]">
               <button
                 type="button"
                 class="mb-1 flex w-full items-center justify-between rounded px-2 py-1 text-left"
@@ -801,7 +801,7 @@ onUnmounted(() => {
       </div>
 
       <div v-else class="flex min-h-0 flex-1 overflow-hidden">
-        <div class="gp-scroll w-[320px] shrink-0 space-y-3 border-r border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-[11.5px]">
+        <div class="gp-scroll w-[clamp(220px,36%,320px)] shrink-0 space-y-3 border-r border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-[11.5px]">
           <div>
             <div class="mb-1.5 font-medium text-[var(--text-primary)]">
               尚未合并的提交 ({{ compareResult.commits.length }})
@@ -876,7 +876,7 @@ onUnmounted(() => {
             <Tag class="h-4 w-4 text-[var(--accent-cobalt)]" />
             新建版本标签
           </div>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-4">
+          <div class="grid grid-cols-1 gap-2 @min-[640px]:grid-cols-4">
             <input
               v-model="newTagName"
               type="text"

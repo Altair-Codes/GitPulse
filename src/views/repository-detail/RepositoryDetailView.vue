@@ -411,7 +411,7 @@ onMounted(loadDetail);
                   <Plus class="h-3.5 w-3.5" /> 新建分支
                 </button>
               </div>
-              <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <div class="grid grid-cols-1 gap-2 @min-[720px]:grid-cols-2">
               <div
                 v-for="b in detail.branches"
                 :key="b.id"

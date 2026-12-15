@@ -529,7 +529,7 @@ onMounted(async () => {
               </div>
             </div>
 
-            <div class="hidden shrink-0 items-center md:flex">
+            <div class="hidden shrink-0 items-center @min-[720px]:flex">
               <IdeaRefPillGroup
                 v-if="repo.branchBadges?.length"
                 :refs="repo.branchBadges"

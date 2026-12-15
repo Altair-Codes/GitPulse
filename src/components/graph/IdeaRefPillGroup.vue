@@ -7,6 +7,8 @@ const props = defineProps<{
   compact?: boolean;
   wrap?: boolean;
   maxPills?: number;
+  /** 自适应父容器宽度：空间不足时胶囊内部的分支名以省略号截断，而不是被容器硬裁切 */
+  fit?: boolean;
 }>();
 
 export interface MergedIdeaPill {
@@ -117,16 +119,18 @@ function capsuleStyle(pill: MergedIdeaPill): Record<string, string> {
     class="inline-flex max-w-full items-center font-mono"
     :class="[
       compact ? 'gap-1 text-[10px]' : 'gap-1.5 text-[11px]',
-      wrap ? 'flex-wrap' : 'shrink-0 whitespace-nowrap',
+      wrap ? 'flex-wrap' : fit ? 'gp-pill-fit min-w-0 whitespace-nowrap' : 'shrink-0 whitespace-nowrap',
     ]"
+    :title="fit ? `分支：${pills.map((p) => p.label).join(' | ')}` : undefined"
   >
     <span
       v-for="pill in visiblePills"
       :key="pill.key"
-      class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border leading-tight transition-colors"
+      class="inline-flex items-center gap-1 whitespace-nowrap rounded-full border leading-tight transition-colors"
       :class="[
         compact ? 'px-1.5 py-[2px]' : 'px-2 py-[2.5px]',
         pill.isCurrent ? 'font-semibold' : 'font-medium',
+        fit ? 'min-w-0' : 'shrink-0',
       ]"
       :style="capsuleStyle(pill)"
       :title="
@@ -194,11 +198,11 @@ function capsuleStyle(pill: MergedIdeaPill): Record<string, string> {
       </svg>
 
       <template v-if="pill.kind === 'merged'">
-        <span style="color: var(--gp-color-branch-remote)" class="opacity-90">{{ pill.remotePrefix }}</span>
-        <span class="opacity-55">&amp;</span>
-        <span class="max-w-[116px] truncate">{{ pill.branchName }}</span>
+        <span style="color: var(--gp-color-branch-remote)" class="shrink-0 opacity-90">{{ pill.remotePrefix }}</span>
+        <span class="shrink-0 opacity-55">&amp;</span>
+        <span class="min-w-0 max-w-[116px] truncate">{{ pill.branchName }}</span>
       </template>
-      <span v-else class="max-w-[132px] truncate">{{ pill.label }}</span>
+      <span v-else class="min-w-0 max-w-[132px] truncate">{{ pill.label }}</span>
     </span>
 
     <span
@@ -210,3 +214,18 @@ function capsuleStyle(pill: MergedIdeaPill): Record<string, string> {
     </span>
   </div>
 </template>
+
+<style scoped>
+/*
+ * fit 模式：单行限高 + 换行隐藏。
+ * 首个胶囊（当前分支）独占一行时可收缩并以省略号截断；
+ * 后续胶囊放不下完整宽度时整体换到被裁掉的第二行，不会出现半截胶囊。
+ */
+.gp-pill-fit {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  height: 1.25rem;
+  row-gap: 1rem;
+  overflow: hidden;
+}
+</style>

@@ -142,7 +142,7 @@ async function resetDefaults() {
       <div class="mb-2 text-[11.5px] font-medium text-[var(--text-secondary)]">
         路径与分支双胶囊配色
       </div>
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div class="grid grid-cols-1 gap-2 @min-[480px]:grid-cols-2">
         <label
           v-for="field in baseColorFields"
           :key="field.key"
@@ -192,7 +192,7 @@ async function resetDefaults() {
 
       <div
         v-if="scheme.commitConventionEnabled"
-        class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
+        class="mt-3 grid grid-cols-1 gap-2 @min-[480px]:grid-cols-2 @min-[760px]:grid-cols-3"
       >
         <label
           v-for="item in commitColorFields"

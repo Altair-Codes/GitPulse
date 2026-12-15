@@ -128,6 +128,7 @@ const typeTag = computed(() => {
             v-if="repo.branchBadges && repo.branchBadges.length > 0"
             :refs="repo.branchBadges"
             compact
+            fit
             :max-pills="2"
           />
           <span
