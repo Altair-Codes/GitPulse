@@ -2824,7 +2824,13 @@ mod tests {
 
         let clone_peer = run_git_write_raw(
             dir.path(),
-            &["clone", bare_remote.to_str().unwrap(), "peer"],
+            &[
+                "clone",
+                "-c",
+                "core.autocrlf=false",
+                bare_remote.to_str().unwrap(),
+                "peer",
+            ],
             &[],
             10,
         )
@@ -2860,7 +2866,15 @@ mod tests {
 
         let clone_local = run_git_write_raw(
             dir.path(),
-            &["clone", "-b", "main", bare_remote.to_str().unwrap(), "local"],
+            &[
+                "clone",
+                "-c",
+                "core.autocrlf=false",
+                "-b",
+                "main",
+                bare_remote.to_str().unwrap(),
+                "local",
+            ],
             &[],
             10,
         )
