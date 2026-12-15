@@ -226,7 +226,7 @@ function shortenPath(p: string): string {
               />
               <span
                 v-else
-                class="inline-flex min-w-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--text-secondary)]"
+                class="box-border inline-flex h-[18px] min-w-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 font-mono text-[10.5px] leading-none text-[var(--text-secondary)]"
               >
                 <span class="max-w-[110px] truncate">
                   {{ repositories[vRow.index].status.currentBranch || "HEAD" }}
