@@ -5,10 +5,14 @@ import { repositoriesApi } from "@/api/repositories";
 import { classificationApi } from "@/api/classification";
 import { watcherApi } from "@/api/watcher";
 import { pushToast } from "@/composables/useToast";
+import { useAppStore } from "@/stores/app";
 import { useSafetyStore } from "@/stores/safety";
+import { useStatisticsStore } from "@/stores/statistics";
 import { useTimelineStore } from "@/stores/timeline";
 import type {
   DashboardSummary,
+  DeleteRepositoryRequest,
+  DeleteRepositoryResult,
   GitSyncResult,
   PendingOverview,
   RepoDetail,
@@ -49,6 +53,15 @@ export const useRepositoriesStore = defineStore("repositories", () => {
   const loadingDetail = ref(false);
   const fetchingRemote = ref(false);
   const syncingRepoIds = ref<Record<string, boolean>>({});
+  const deleteModalRepo = ref<RepoSummary | null>(null);
+
+  function openDeleteModal(repo: RepoSummary) {
+    deleteModalRepo.value = repo;
+  }
+
+  function closeDeleteModal() {
+    deleteModalRepo.value = null;
+  }
 
   function isRepoSyncing(repoId: string): boolean {
     return Boolean(syncingRepoIds.value[repoId]);
@@ -267,6 +280,42 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     await Promise.all([loadGroups(), loadRepositories()]);
   }
 
+  async function deleteRepository(
+    request: DeleteRepositoryRequest
+  ): Promise<DeleteRepositoryResult> {
+    const res = await repositoriesApi.deleteRepository(request);
+    if (selectedRepoId.value === request.repoId) {
+      await closeRepoDetail();
+    }
+    const appStore = useAppStore();
+    const statsStore = useStatisticsStore();
+    const tasks: Promise<unknown>[] = [
+      loadDashboard(),
+      loadRepositories(),
+      loadGroups(),
+      loadTags(),
+      loadPending(),
+      statsStore.load().catch(() => {}),
+    ];
+    if (res.addedExclusion) {
+      tasks.push(appStore.loadExclusions().catch(() => {}));
+    }
+    await Promise.all(tasks);
+    pushToast("仓库删除完成", "success", res.message);
+    return res;
+  }
+
+  async function pruneMissingRepositories(): Promise<number> {
+    const removed = await repositoriesApi.pruneMissingRepositories();
+    await Promise.all([loadDashboard(), loadRepositories(), loadGroups(), loadPending()]);
+    if (removed > 0) {
+      pushToast(`已清理 ${removed} 个已删除/失效目录记录`, "success");
+    } else {
+      pushToast("所有纳管仓库目录均正常存在，无需清理", "info");
+    }
+    return removed;
+  }
+
   return {
     dashboard,
     repositories,
@@ -281,6 +330,7 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     loadingDetail,
     fetchingRemote,
     syncingRepoIds,
+    deleteModalRepo,
     isRepoSyncing,
     activeQuery,
     loadDashboard,
@@ -290,6 +340,8 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     loadPending,
     openRepoDetail,
     closeRepoDetail,
+    openDeleteModal,
+    closeDeleteModal,
     refreshSelectedRepo,
     manualFetchSelectedRepo,
     refreshSingleRepo,
@@ -304,5 +356,7 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     renameRepo,
     createGroup,
     deleteGroup,
+    deleteRepository,
+    pruneMissingRepositories,
   };
 });

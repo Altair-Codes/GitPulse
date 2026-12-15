@@ -199,6 +199,8 @@ pub fn run() {
             commands::repositories::create_group,
             commands::repositories::delete_group,
             commands::repositories::get_pending_overview,
+            commands::repositories::prune_missing_repositories,
+            commands::repositories::delete_repository,
             commands::commits::list_commits,
             commands::commits::list_git_events,
             commands::commits::get_commit_detail,

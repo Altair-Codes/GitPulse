@@ -304,3 +304,273 @@ html[data-theme-preset="solarized-light"] {
   --accent-crimson: #dc322f;
   --accent-crimson-bg: rgba(220, 50, 47, 0.12);
 }
+
+/* ================= 10. One Dark Pro (Dark) ================= */
+html[data-theme-preset="one-dark-pro"] {
+  color-scheme: dark;
+  --surface-base: #1b1e23;
+  --surface-sidebar: #21252b;
+  --surface-sidebar-vibrancy: rgba(33, 37, 43, 0.76);
+  --surface-canvas: #282c34;
+  --surface-card: #2f343f;
+  --surface-subtle: #363c48;
+  --surface-hover: #3e4554;
+  --surface-active: #3a465c;
+  --surface-elevated: #323844;
+  --border-subtle: rgba(171, 178, 191, 0.12);
+  --border-strong: rgba(171, 178, 191, 0.24);
+  --text-primary: #e5e9f0;
+  --text-secondary: #abb2bf;
+  --text-muted: #7f848e;
+  --accent-pulse: #98c379;
+  --accent-pulse-bg: rgba(152, 195, 121, 0.15);
+  --accent-cobalt: #61afef;
+  --accent-cobalt-bg: rgba(97, 175, 239, 0.16);
+  --accent-amber: #e5c07b;
+  --accent-amber-bg: rgba(229, 192, 123, 0.16);
+  --accent-crimson: #e06c75;
+  --accent-crimson-bg: rgba(224, 108, 117, 0.16);
+}
+
+/* ================= 11. Catppuccin Mocha (Dark) ================= */
+html[data-theme-preset="catppuccin-mocha"] {
+  color-scheme: dark;
+  --surface-base: #11111b;
+  --surface-sidebar: #181825;
+  --surface-sidebar-vibrancy: rgba(24, 24, 37, 0.76);
+  --surface-canvas: #1e1e2e;
+  --surface-card: #262639;
+  --surface-subtle: #313244;
+  --surface-hover: #3b3d54;
+  --surface-active: #45475a;
+  --surface-elevated: #2a2b3d;
+  --border-subtle: rgba(180, 190, 254, 0.12);
+  --border-strong: rgba(180, 190, 254, 0.24);
+  --text-primary: #cdd6f4;
+  --text-secondary: #a6adc8;
+  --text-muted: #7f849c;
+  --accent-pulse: #a6e3a1;
+  --accent-pulse-bg: rgba(166, 227, 161, 0.15);
+  --accent-cobalt: #89b4fa;
+  --accent-cobalt-bg: rgba(137, 180, 250, 0.16);
+  --accent-amber: #f9e2af;
+  --accent-amber-bg: rgba(249, 226, 175, 0.16);
+  --accent-crimson: #f38ba8;
+  --accent-crimson-bg: rgba(243, 139, 168, 0.16);
+}
+
+/* ================= 12. Nord 极光暗夜 (Dark) ================= */
+html[data-theme-preset="nord-dark"] {
+  color-scheme: dark;
+  --surface-base: #232831;
+  --surface-sidebar: #272c36;
+  --surface-sidebar-vibrancy: rgba(39, 44, 54, 0.76);
+  --surface-canvas: #2e3440;
+  --surface-card: #363d4c;
+  --surface-subtle: #3b4252;
+  --surface-hover: #434c5e;
+  --surface-active: #4c566a;
+  --surface-elevated: #3b4252;
+  --border-subtle: rgba(216, 222, 233, 0.11);
+  --border-strong: rgba(216, 222, 233, 0.22);
+  --text-primary: #eceff4;
+  --text-secondary: #d8dee9;
+  --text-muted: #8b95a8;
+  --accent-pulse: #a3be8c;
+  --accent-pulse-bg: rgba(163, 190, 140, 0.16);
+  --accent-cobalt: #88c0d0;
+  --accent-cobalt-bg: rgba(136, 192, 208, 0.16);
+  --accent-amber: #ebcb8b;
+  --accent-amber-bg: rgba(235, 203, 139, 0.16);
+  --accent-crimson: #bf616a;
+  --accent-crimson-bg: rgba(191, 97, 106, 0.18);
+}
+
+/* ================= 13. Gruvbox Dark (Dark) ================= */
+html[data-theme-preset="gruvbox-dark"] {
+  color-scheme: dark;
+  --surface-base: #1d2021;
+  --surface-sidebar: #222424;
+  --surface-sidebar-vibrancy: rgba(34, 36, 36, 0.78);
+  --surface-canvas: #282828;
+  --surface-card: #32302f;
+  --surface-subtle: #3c3836;
+  --surface-hover: #494440;
+  --surface-active: #504945;
+  --surface-elevated: #363331;
+  --border-subtle: rgba(235, 219, 178, 0.11);
+  --border-strong: rgba(235, 219, 178, 0.22);
+  --text-primary: #ebdbb2;
+  --text-secondary: #d5c4a1;
+  --text-muted: #a89984;
+  --accent-pulse: #b8bb26;
+  --accent-pulse-bg: rgba(184, 187, 38, 0.15);
+  --accent-cobalt: #83a598;
+  --accent-cobalt-bg: rgba(131, 165, 152, 0.16);
+  --accent-amber: #fabd2f;
+  --accent-amber-bg: rgba(250, 189, 47, 0.16);
+  --accent-crimson: #fb4934;
+  --accent-crimson-bg: rgba(251, 73, 52, 0.16);
+}
+
+/* ================= 14. Atom One Light (Light) ================= */
+html[data-theme-preset="one-light"] {
+  color-scheme: light;
+  --surface-base: #e5e5e6;
+  --surface-sidebar: #eaeaea;
+  --surface-sidebar-vibrancy: rgba(234, 234, 234, 0.70);
+  --surface-canvas: #fafafa;
+  --surface-card: #ffffff;
+  --surface-subtle: #f0f0f1;
+  --surface-hover: #e5e6e8;
+  --surface-active: #dce6fa;
+  --surface-elevated: #ffffff;
+  --border-subtle: #dbdbdc;
+  --border-strong: #bebfc2;
+  --text-primary: #282c34;
+  --text-secondary: #525660;
+  --text-muted: #7a7f8a;
+  --accent-pulse: #50a14f;
+  --accent-pulse-bg: rgba(80, 161, 79, 0.12);
+  --accent-cobalt: #4078f2;
+  --accent-cobalt-bg: rgba(64, 120, 242, 0.12);
+  --accent-amber: #c18401;
+  --accent-amber-bg: rgba(193, 132, 1, 0.13);
+  --accent-crimson: #e45649;
+  --accent-crimson-bg: rgba(228, 86, 73, 0.12);
+}
+
+/* ================= 15. Catppuccin Latte (Light) ================= */
+html[data-theme-preset="catppuccin-latte"] {
+  color-scheme: light;
+  --surface-base: #dce0e8;
+  --surface-sidebar: #e6e9ef;
+  --surface-sidebar-vibrancy: rgba(230, 233, 239, 0.72);
+  --surface-canvas: #eff1f5;
+  --surface-card: #fafbfe;
+  --surface-subtle: #e6e9ef;
+  --surface-hover: #dce0e8;
+  --surface-active: #d4e0fa;
+  --surface-elevated: #ffffff;
+  --border-subtle: rgba(76, 79, 105, 0.13);
+  --border-strong: rgba(76, 79, 105, 0.24);
+  --text-primary: #4c4f69;
+  --text-secondary: #5c5f77;
+  --text-muted: #7c7f93;
+  --accent-pulse: #40a02b;
+  --accent-pulse-bg: rgba(64, 160, 43, 0.12);
+  --accent-cobalt: #1e66f5;
+  --accent-cobalt-bg: rgba(30, 102, 245, 0.12);
+  --accent-amber: #df8e1d;
+  --accent-amber-bg: rgba(223, 142, 29, 0.14);
+  --accent-crimson: #d20f39;
+  --accent-crimson-bg: rgba(210, 15, 57, 0.11);
+}
+
+/* ================= 16. Tokyo Night Day (Light) ================= */
+html[data-theme-preset="tokyo-night-day"] {
+  color-scheme: light;
+  --surface-base: #cfd1d9;
+  --surface-sidebar: #d5d6db;
+  --surface-sidebar-vibrancy: rgba(213, 214, 219, 0.74);
+  --surface-canvas: #e1e2e7;
+  --surface-card: #eef0f5;
+  --surface-subtle: #d8dae2;
+  --surface-hover: #cdd0db;
+  --surface-active: #c4d4f2;
+  --surface-elevated: #f5f6fa;
+  --border-subtle: rgba(55, 96, 191, 0.14);
+  --border-strong: rgba(55, 96, 191, 0.28);
+  --text-primary: #3760bf;
+  --text-secondary: #4c5a7a;
+  --text-muted: #6e7a99;
+  --accent-pulse: #587539;
+  --accent-pulse-bg: rgba(88, 117, 57, 0.13);
+  --accent-cobalt: #2e7de9;
+  --accent-cobalt-bg: rgba(46, 125, 233, 0.13);
+  --accent-amber: #8c6c3e;
+  --accent-amber-bg: rgba(140, 108, 62, 0.14);
+  --accent-crimson: #f52a65;
+  --accent-crimson-bg: rgba(245, 42, 101, 0.12);
+}
+
+/* ================= 17. Nord Snow Storm (Light) ================= */
+html[data-theme-preset="nord-light"] {
+  color-scheme: light;
+  --surface-base: #d8dee9;
+  --surface-sidebar: #e5e9f0;
+  --surface-sidebar-vibrancy: rgba(229, 233, 240, 0.72);
+  --surface-canvas: #eceff4;
+  --surface-card: #f7f9fc;
+  --surface-subtle: #e5e9f0;
+  --surface-hover: #dbe1ec;
+  --surface-active: #d0deee;
+  --surface-elevated: #ffffff;
+  --border-subtle: rgba(46, 52, 64, 0.12);
+  --border-strong: rgba(46, 52, 64, 0.24);
+  --text-primary: #2e3440;
+  --text-secondary: #4c566a;
+  --text-muted: #6c788e;
+  --accent-pulse: #4f8a5b;
+  --accent-pulse-bg: rgba(79, 138, 91, 0.13);
+  --accent-cobalt: #5e81ac;
+  --accent-cobalt-bg: rgba(94, 129, 172, 0.14);
+  --accent-amber: #b8842d;
+  --accent-amber-bg: rgba(184, 132, 45, 0.14);
+  --accent-crimson: #bf616a;
+  --accent-crimson-bg: rgba(191, 97, 106, 0.13);
+}
+
+/* ================= 18. Gruvbox Light (Light) ================= */
+html[data-theme-preset="gruvbox-light"] {
+  color-scheme: light;
+  --surface-base: #e2d3a8;
+  --surface-sidebar: #ebdbb2;
+  --surface-sidebar-vibrancy: rgba(235, 219, 178, 0.74);
+  --surface-canvas: #fbf1c7;
+  --surface-card: #fdf6dc;
+  --surface-subtle: #f2e5bc;
+  --surface-hover: #e8d9ab;
+  --surface-active: #decb99;
+  --surface-elevated: #fff9e6;
+  --border-subtle: rgba(60, 56, 54, 0.15);
+  --border-strong: rgba(60, 56, 54, 0.28);
+  --text-primary: #3c3836;
+  --text-secondary: #504945;
+  --text-muted: #7c6f64;
+  --accent-pulse: #79740e;
+  --accent-pulse-bg: rgba(121, 116, 14, 0.13);
+  --accent-cobalt: #076678;
+  --accent-cobalt-bg: rgba(7, 102, 120, 0.13);
+  --accent-amber: #b57614;
+  --accent-amber-bg: rgba(181, 118, 20, 0.14);
+  --accent-crimson: #9d0006;
+  --accent-crimson-bg: rgba(157, 0, 6, 0.12);
+}
+
+/* ================= 19. Rosé Pine Dawn (Light) ================= */
+html[data-theme-preset="rose-pine-dawn"] {
+  color-scheme: light;
+  --surface-base: #ebe2da;
+  --surface-sidebar: #f2e9e1;
+  --surface-sidebar-vibrancy: rgba(242, 233, 225, 0.74);
+  --surface-canvas: #faf4ed;
+  --surface-card: #fffaf3;
+  --surface-subtle: #f4ede8;
+  --surface-hover: #ece3dc;
+  --surface-active: #e4d9ec;
+  --surface-elevated: #fffdf9;
+  --border-subtle: rgba(87, 82, 121, 0.14);
+  --border-strong: rgba(87, 82, 121, 0.26);
+  --text-primary: #575279;
+  --text-secondary: #6e6a86;
+  --text-muted: #9893a5;
+  --accent-pulse: #286983;
+  --accent-pulse-bg: rgba(40, 105, 131, 0.12);
+  --accent-cobalt: #907aa9;
+  --accent-cobalt-bg: rgba(144, 122, 169, 0.14);
+  --accent-amber: #d7827e;
+  --accent-amber-bg: rgba(215, 130, 126, 0.15);
+  --accent-crimson: #b4637a;
+  --accent-crimson-bg: rgba(180, 99, 122, 0.13);
+}

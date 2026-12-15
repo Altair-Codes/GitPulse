@@ -14,6 +14,7 @@ import {
   Plus,
   Star,
   Tag,
+  Trash2,
   X,
 } from "lucide-vue-next";
 import { systemApi } from "@/api/system";
@@ -57,7 +58,7 @@ const menuStyle = computed(() => {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
   const width = 264;
-  const height = 430;
+  const height = 470;
   const left = Math.max(8, Math.min(props.x, vw - width - 12));
   const top = Math.max(8, Math.min(props.y, vh - height - 12));
   return { left: `${left}px`, top: `${top}px`, width: `${width}px` };
@@ -139,6 +140,13 @@ function openFullDetail() {
   router.push(`/repositories/${id}`);
 }
 
+function openDeleteModal() {
+  if (!props.repo) return;
+  const target = props.repo;
+  emit("close");
+  repoStore.openDeleteModal(target);
+}
+
 function onKeyDown(e: KeyboardEvent) {
   if (e.key === "Escape" && props.open) {
     emit("close");
@@ -174,7 +182,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeyDown));
           </div>
         </div>
 
-        <div class="max-h-[380px] space-y-2 overflow-y-auto p-2 text-[12px]">
+        <div class="max-h-[420px] space-y-2 overflow-y-auto p-2 text-[12px]">
           <!-- Rename / Alias -->
           <div class="space-y-1.5">
             <button
@@ -352,6 +360,17 @@ onUnmounted(() => window.removeEventListener("keydown", onKeyDown));
             >
               <FolderOpen class="h-3.5 w-3.5" />
               <span>在访达中打开目录</span>
+            </button>
+          </div>
+
+          <div class="border-t border-[var(--border-subtle)]/70 pt-2">
+            <button
+              type="button"
+              class="flex w-full items-center gap-2 rounded-[var(--radius-item)] px-2 py-1.5 text-left font-medium text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/50"
+              @click="openDeleteModal"
+            >
+              <Trash2 class="h-3.5 w-3.5" />
+              <span>删除仓库 / 清理记录...</span>
             </button>
           </div>
         </div>

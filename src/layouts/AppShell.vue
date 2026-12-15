@@ -32,6 +32,7 @@ import DiagnosticsModal from "@/components/common/DiagnosticsModal.vue";
 import GlobalSyncPanel from "@/components/common/GlobalSyncPanel.vue";
 import ToastHost from "@/components/common/ToastHost.vue";
 import UpdateModal from "@/components/common/UpdateModal.vue";
+import RepoDeleteModal from "@/components/repo/RepoDeleteModal.vue";
 import RepoDetailDrawer from "@/components/repo/RepoDetailDrawer.vue";
 import OnboardingWizard from "@/components/onboarding/OnboardingWizard.vue";
 import { useCommandPalette } from "@/composables/useCommandPalette";
@@ -587,6 +588,7 @@ onUnmounted(() => {
     <DiagnosticsModal />
     <GlobalSyncPanel />
     <UpdateModal />
+    <RepoDeleteModal />
     <OnboardingWizard />
     <ToastHost />
   </div>

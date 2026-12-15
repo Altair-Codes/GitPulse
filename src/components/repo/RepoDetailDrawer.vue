@@ -265,6 +265,16 @@ async function handleGroupChange(e: Event) {
             置顶
           </button>
 
+          <button
+            type="button"
+            class="gp-pressable inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent-crimson)]/45 hover:bg-[var(--accent-crimson-bg)]/35 hover:text-[var(--accent-crimson)]"
+            title="删除仓库或清理监控记录"
+            @click="repoStore.openDeleteModal(summary)"
+          >
+            <Trash2 class="h-3 w-3" />
+            删除
+          </button>
+
           <span
             v-if="summary.groupLocked"
             class="inline-flex items-center gap-0.5 text-[10.5px] text-[var(--text-muted)]"

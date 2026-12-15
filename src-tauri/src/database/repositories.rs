@@ -253,6 +253,20 @@ LEFT JOIN repository_status s ON r.id = s.repository_id
 LEFT JOIN watch_tasks w ON r.id = w.repository_id
 ";
 
+pub fn is_repo_present_on_disk(root_path: &str, git_dir: &str, repo_type: &str) -> bool {
+    let root = std::path::Path::new(root_path);
+    if !root.exists() {
+        return false;
+    }
+    if repo_type == "bare" {
+        let git = std::path::Path::new(git_dir);
+        return git.exists() && git.join("HEAD").exists();
+    }
+    let dot_git = root.join(".git");
+    let git = std::path::Path::new(git_dir);
+    dot_git.exists() && git.exists()
+}
+
 impl Database {
     pub fn upsert_repository_and_status(
         &self,
@@ -391,34 +405,107 @@ impl Database {
         })
     }
 
-    pub fn mark_missing_repositories(&self, active_root_paths: &[String]) -> AppResult<usize> {
-        let now = Utc::now().to_rfc3339();
+    /// Remove all repository records whose directory or `.git` metadata no longer exists on disk.
+    pub fn prune_missing_repositories(&self) -> AppResult<Vec<(String, String, String)>> {
         self.with_conn(|conn| {
-            let mut stmt = conn.prepare("SELECT id, root_path, is_missing FROM repositories")?;
-            let rows: Vec<(String, String, bool)> = stmt
+            let mut stmt = conn.prepare(
+                "SELECT id, name, root_path, git_dir, repo_type FROM repositories",
+            )?;
+            let rows: Vec<(String, String, String, String, String)> = stmt
                 .query_map([], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get::<_, i64>(2)? != 0))
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(stmt);
+
+            let mut removed = Vec::new();
+            let tx = conn.transaction()?;
+            for (id, name, path, git_dir, repo_type) in rows {
+                if !is_repo_present_on_disk(&path, &git_dir, &repo_type) {
+                    tx.execute("DELETE FROM repositories WHERE id = ?1", [&id])?;
+                    removed.push((id, name, path));
+                }
+            }
+            tx.commit()?;
+            Ok(removed)
+        })
+    }
+
+    pub fn mark_missing_repositories(&self, active_root_paths: &[String]) -> AppResult<usize> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, root_path, git_dir, repo_type, is_missing FROM repositories",
+            )?;
+            let rows: Vec<(String, String, String, String, bool)> = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get::<_, i64>(4)? != 0,
+                    ))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             drop(stmt);
 
             let active_set: std::collections::HashSet<&str> =
                 active_root_paths.iter().map(|s| s.as_str()).collect();
-            let mut marked = 0usize;
+            let mut removed = 0usize;
             let tx = conn.transaction()?;
-            for (id, path, already_missing) in rows {
-                if !active_set.contains(path.as_str()) && !std::path::Path::new(&path).exists() {
-                    if !already_missing {
-                        tx.execute(
-                            "UPDATE repositories SET is_missing = 1, updated_at = ?1 WHERE id = ?2",
-                            params![now, id],
-                        )?;
-                        marked += 1;
-                    }
+            for (id, path, git_dir, repo_type, already_missing) in rows {
+                let present = is_repo_present_on_disk(&path, &git_dir, &repo_type);
+                if (!active_set.contains(path.as_str()) || already_missing) && !present {
+                    tx.execute("DELETE FROM repositories WHERE id = ?1", [&id])?;
+                    removed += 1;
                 }
             }
             tx.commit()?;
-            Ok(marked)
+            Ok(removed)
+        })
+    }
+
+    pub fn delete_repository_record(&self, repo_id: &str) -> AppResult<RepoSummary> {
+        let summary = self.get_repository_summary(repo_id)?;
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM repositories WHERE id = ?1", [repo_id])?;
+            Ok(())
+        })?;
+        Ok(summary)
+    }
+
+    pub fn list_repositories_sharing_common_dir(
+        &self,
+        common_git_dir: &str,
+        exclude_repo_id: &str,
+    ) -> AppResult<Vec<(String, String, String)>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, name, root_path FROM repositories
+                 WHERE common_git_dir = ?1 AND id != ?2 AND is_missing = 0",
+            )?;
+            let rows = stmt
+                .query_map(params![common_git_dir, exclude_repo_id], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn list_all_repo_root_paths(&self) -> AppResult<Vec<(String, String, String)>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT id, name, root_path FROM repositories")?;
+            let rows = stmt
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
         })
     }
 
@@ -463,11 +550,11 @@ impl Database {
 
     pub fn get_poll_candidates(
         &self,
-    ) -> AppResult<Vec<(String, String, String, String, String, bool)>> {
-        // (id, root_path, git_dir, common_git_dir, last_scanned_at, is_dirty_or_anomaly)
+    ) -> AppResult<Vec<(String, String, String, String, String, String, bool)>> {
+        // (id, root_path, git_dir, common_git_dir, repo_type, last_scanned_at, is_dirty_or_anomaly)
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT r.id, r.root_path, r.git_dir, r.common_git_dir, r.last_scanned_at,
+                "SELECT r.id, r.root_path, r.git_dir, r.common_git_dir, r.repo_type, r.last_scanned_at,
                         CASE
                           WHEN COALESCE(s.staged_count,0) + COALESCE(s.unstaged_count,0)
                                + COALESCE(s.untracked_count,0) + COALESCE(s.conflicted_count,0) > 0
@@ -490,7 +577,8 @@ impl Database {
                         row.get(2)?,
                         row.get(3)?,
                         row.get(4)?,
-                        row.get::<_, i64>(5)? != 0,
+                        row.get(5)?,
+                        row.get::<_, i64>(6)? != 0,
                     ))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -565,16 +653,28 @@ impl Database {
         }
 
         match query.status_filter.as_deref() {
-            Some("dirty") => conditions.push(
-                "(COALESCE(s.staged_count,0) + COALESCE(s.unstaged_count,0) + COALESCE(s.untracked_count,0) + COALESCE(s.conflicted_count,0)) > 0".to_string(),
-            ),
-            Some("unpushed") => conditions.push("COALESCE(s.ahead_count, 0) > 0".to_string()),
-            Some("anomaly") => conditions.push(
-                "(COALESCE(s.conflicted_count,0) > 0 OR COALESCE(s.is_detached,0) = 1 OR COALESCE(s.is_merging,0) = 1 OR COALESCE(s.is_rebasing,0) = 1 OR COALESCE(s.is_cherry_picking,0) = 1 OR r.is_missing = 1 OR r.is_accessible = 0)".to_string(),
-            ),
-            Some("favorite") => conditions.push("r.is_favorite = 1".to_string()),
+            Some("dirty") => {
+                conditions.push("r.is_missing = 0".to_string());
+                conditions.push(
+                    "(COALESCE(s.staged_count,0) + COALESCE(s.unstaged_count,0) + COALESCE(s.untracked_count,0) + COALESCE(s.conflicted_count,0)) > 0".to_string(),
+                );
+            }
+            Some("unpushed") => {
+                conditions.push("r.is_missing = 0".to_string());
+                conditions.push("COALESCE(s.ahead_count, 0) > 0".to_string());
+            }
+            Some("anomaly") => {
+                conditions.push("r.is_missing = 0".to_string());
+                conditions.push(
+                    "(COALESCE(s.conflicted_count,0) > 0 OR COALESCE(s.is_detached,0) = 1 OR COALESCE(s.is_merging,0) = 1 OR COALESCE(s.is_rebasing,0) = 1 OR COALESCE(s.is_cherry_picking,0) = 1 OR r.is_accessible = 0)".to_string(),
+                );
+            }
+            Some("favorite") => {
+                conditions.push("r.is_missing = 0".to_string());
+                conditions.push("r.is_favorite = 1".to_string());
+            }
             Some("missing") => conditions.push("r.is_missing = 1".to_string()),
-            _ => {}
+            _ => conditions.push("r.is_missing = 0".to_string()),
         }
 
         let where_clause = if conditions.is_empty() {
@@ -643,7 +743,7 @@ impl Database {
             )?;
             let anomaly_repositories: i64 = conn.query_row(
                 "SELECT COUNT(*) FROM repositories r LEFT JOIN repository_status s ON r.id = s.repository_id
-                 WHERE r.is_missing = 1 OR r.is_accessible = 0 OR COALESCE(s.conflicted_count,0) > 0 OR COALESCE(s.is_detached,0) = 1 OR COALESCE(s.is_merging,0) = 1 OR COALESCE(s.is_rebasing,0) = 1",
+                 WHERE r.is_missing = 0 AND (r.is_accessible = 0 OR COALESCE(s.conflicted_count,0) > 0 OR COALESCE(s.is_detached,0) = 1 OR COALESCE(s.is_merging,0) = 1 OR COALESCE(s.is_rebasing,0) = 1)",
                 [],
                 |row| row.get(0),
             )?;

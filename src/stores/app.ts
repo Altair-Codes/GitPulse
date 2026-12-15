@@ -293,6 +293,10 @@ export const useAppStore = defineStore("app", () => {
     return added;
   }
 
+  async function loadExclusions() {
+    exclusions.value = await systemApi.listScanExclusions();
+  }
+
   async function toggleExclusion(id: string, enabled: boolean) {
     await systemApi.toggleScanExclusion(id, enabled);
     const target = exclusions.value.find((e) => e.id === id);
@@ -354,6 +358,7 @@ export const useAppStore = defineStore("app", () => {
     addScanPath,
     removeScanPath,
     addExclusion,
+    loadExclusions,
     toggleExclusion,
     finishOnboarding,
     skipOnboarding,

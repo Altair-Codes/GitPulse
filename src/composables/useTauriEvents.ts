@@ -28,7 +28,11 @@ export async function subscribeTauriEvents(router: Router): Promise<() => void> 
         repoStore.loadPending(),
       ]);
       if (repoStore.selectedRepoId) {
-        await repoStore.openRepoDetail(repoStore.selectedRepoId).catch(() => {});
+        try {
+          await repoStore.openRepoDetail(repoStore.selectedRepoId);
+        } catch {
+          await repoStore.closeRepoDetail().catch(() => {});
+        }
       }
     }, 250);
   };

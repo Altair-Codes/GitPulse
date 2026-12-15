@@ -197,7 +197,7 @@ jobs:
           dist = Path("dist-artifacts")
           tag = os.environ.get("TAG_LABEL", "")
           if not tag.startswith("v"):
-              tag = os.environ.get("INPUT_LABEL", "v0.6.0")
+              tag = os.environ.get("INPUT_LABEL", "v0.7.0")
           version = tag.lstrip("v")
           repo = os.environ["REPO_SLUG"]
           base_url = f"https://github.com/{repo}/releases/download/{tag}"

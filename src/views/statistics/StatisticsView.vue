@@ -16,6 +16,64 @@ const chartEl = ref<HTMLElement | null>(null);
 const useRawScope = ref(false);
 let chartInstance: echarts.ECharts | null = null;
 
+interface HoveredHeatmapState {
+  cell: HeatmapDayPoint;
+  x: number;
+  y: number;
+  placement: "top" | "bottom";
+}
+
+const hoveredHeatmap = ref<HoveredHeatmapState | null>(null);
+const WEEKDAY_LABELS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+function formatCount(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+function heatmapCellMetrics(cell: HeatmapDayPoint) {
+  const insertions = useRawScope.value ? cell.insertions : cell.effectiveInsertions;
+  const deletions = useRawScope.value ? cell.deletions : cell.effectiveDeletions;
+  const totalLines = insertions + deletions;
+  const netLines = insertions - deletions;
+  const rawTotalLines = cell.insertions + cell.deletions;
+  const weekday = WEEKDAY_LABELS[new Date(`${cell.date}T00:00:00`).getDay()] ?? "";
+  return { insertions, deletions, totalLines, netLines, rawTotalLines, weekday };
+}
+
+function heatmapAriaLabel(cell: HeatmapDayPoint): string {
+  const { insertions, deletions, totalLines } = heatmapCellMetrics(cell);
+  if (cell.commits <= 0) {
+    return `${cell.date}：暂无提交`;
+  }
+  return `${cell.date}：${cell.commits} 次提交，共 ${formatCount(totalLines)} 行变动（+${formatCount(insertions)} / −${formatCount(deletions)}）`;
+}
+
+function showHeatmapTooltip(cell: HeatmapDayPoint, event: MouseEvent | FocusEvent) {
+  const target = event.currentTarget as HTMLElement | null;
+  if (!target) return;
+  const rect = target.getBoundingClientRect();
+  const halfWidth = 128;
+  const clampedX = Math.min(
+    Math.max(rect.left + rect.width / 2, halfWidth),
+    Math.max(halfWidth, window.innerWidth - halfWidth)
+  );
+  const placeBottom = rect.top < 110;
+  hoveredHeatmap.value = {
+    cell,
+    x: clampedX,
+    y: placeBottom ? rect.bottom + 8 : rect.top - 8,
+    placement: placeBottom ? "bottom" : "top",
+  };
+}
+
+function hideHeatmapTooltip() {
+  hoveredHeatmap.value = null;
+}
+
+const hoveredHeatmapMetrics = computed(() =>
+  hoveredHeatmap.value ? heatmapCellMetrics(hoveredHeatmap.value.cell) : null
+);
+
 const maxProjectCommits = computed(() =>
   Math.max(1, ...statsStore.summary.topRepositories.map((r) => r.commits))
 );
@@ -196,7 +254,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="gp-scroll min-h-0 flex-1 w-full">
+  <div class="gp-scroll min-h-0 flex-1 w-full" @scroll.passive="hideHeatmapTooltip">
     <div class="mx-auto max-w-[1120px] space-y-5 p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
@@ -300,8 +358,11 @@ onUnmounted(() => {
 
     <!-- 365-Day Heatmap -->
     <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-      <div class="mb-3 flex items-center justify-between">
-        <h3 class="text-[13px] font-semibold text-[var(--text-primary)]">最近一年提交热力图</h3>
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <div class="flex items-baseline gap-2">
+          <h3 class="text-[13px] font-semibold text-[var(--text-primary)]">最近一年提交热力图</h3>
+          <span class="text-[11px] text-[var(--text-muted)]">悬停查看每日提交次数与代码行数</span>
+        </div>
         <div class="flex items-center gap-1.5 text-[10.5px] text-[var(--text-muted)]">
           <span>少</span>
           <span class="h-2.5 w-2.5 rounded-[2px]" :style="{ backgroundColor: heatColor(0) }" />
@@ -312,19 +373,88 @@ onUnmounted(() => {
           <span>多</span>
         </div>
       </div>
-      <div class="overflow-x-auto pb-1">
+      <div class="overflow-x-auto pb-1" @mouseleave="hideHeatmapTooltip" @scroll.passive="hideHeatmapTooltip">
         <div class="inline-flex gap-[3px]">
           <div v-for="(col, ci) in heatmapColumns" :key="ci" class="flex flex-col gap-[3px]">
-            <div
-              v-for="(cell, ri) in col"
-              :key="ri"
-              class="h-[11px] w-[11px] rounded-[2px]"
-              :style="{ backgroundColor: cell ? heatColor(cell.commits) : 'transparent' }"
-              :title="cell ? `${cell.date}：${cell.commits} 次提交` : undefined"
-            />
+            <template v-for="(cell, ri) in col" :key="ri">
+              <div
+                v-if="cell"
+                tabindex="0"
+                role="img"
+                class="h-[11px] w-[11px] cursor-pointer rounded-[2px] outline-none transition-transform duration-100 hover:scale-125 hover:ring-1 hover:ring-[var(--text-primary)]/50 focus-visible:scale-125 focus-visible:ring-1 focus-visible:ring-[var(--accent-cobalt)]"
+                :style="{ backgroundColor: heatColor(cell.commits) }"
+                :aria-label="heatmapAriaLabel(cell)"
+                @mouseenter="showHeatmapTooltip(cell, $event)"
+                @focus="showHeatmapTooltip(cell, $event)"
+                @blur="hideHeatmapTooltip"
+              />
+              <div v-else class="h-[11px] w-[11px] rounded-[2px] bg-transparent" />
+            </template>
           </div>
         </div>
       </div>
+
+      <Teleport to="body">
+        <div
+          v-if="hoveredHeatmap && hoveredHeatmapMetrics"
+          class="pointer-events-none fixed z-50 min-w-[216px] max-w-[260px] rounded-[var(--radius-item)] border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 py-2 text-[11.5px] text-[var(--text-primary)]"
+          :style="{
+            left: `${hoveredHeatmap.x}px`,
+            top: `${hoveredHeatmap.y}px`,
+            transform:
+              hoveredHeatmap.placement === 'top'
+                ? 'translate(-50%, -100%)'
+                : 'translate(-50%, 0)',
+            boxShadow: 'var(--shadow-popover)',
+          }"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <span class="font-mono text-[11px] font-medium tabular-nums text-[var(--text-secondary)]">
+              {{ hoveredHeatmap.cell.date }} · {{ hoveredHeatmapMetrics.weekday }}
+            </span>
+            <span
+              v-if="hoveredHeatmap.cell.commits > 0"
+              class="rounded-[4px] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]"
+            >
+              {{ useRawScope ? "原始全量" : "有效口径" }}
+            </span>
+          </div>
+
+          <div v-if="hoveredHeatmap.cell.commits === 0" class="mt-1 text-[11.5px] text-[var(--text-muted)]">
+            暂无提交记录
+          </div>
+
+          <template v-else>
+            <div class="mt-1 flex items-baseline justify-between gap-3 font-mono tabular-nums">
+              <span class="font-semibold text-[var(--text-primary)]">
+                {{ formatCount(hoveredHeatmap.cell.commits) }} 次提交
+              </span>
+              <span class="text-[11px] text-[var(--text-secondary)]">
+                共 {{ formatCount(hoveredHeatmapMetrics.totalLines) }} 行
+              </span>
+            </div>
+
+            <div class="mt-1 flex items-center gap-2 font-mono text-[11px] tabular-nums">
+              <span class="font-medium text-[var(--accent-pulse)]">
+                +{{ formatCount(hoveredHeatmapMetrics.insertions) }}
+              </span>
+              <span class="font-medium text-[var(--accent-crimson)]">
+                −{{ formatCount(hoveredHeatmapMetrics.deletions) }}
+              </span>
+              <span class="ml-auto text-[10.5px] text-[var(--text-muted)]">
+                净 {{ hoveredHeatmapMetrics.netLines >= 0 ? `+${formatCount(hoveredHeatmapMetrics.netLines)}` : `−${formatCount(Math.abs(hoveredHeatmapMetrics.netLines))}` }}
+              </span>
+            </div>
+
+            <div
+              v-if="!useRawScope && hoveredHeatmapMetrics.totalLines === 0 && hoveredHeatmapMetrics.rawTotalLines > 0"
+              class="mt-1 border-t border-[var(--border-subtle)] pt-1 font-mono text-[10px] tabular-nums text-[var(--text-muted)]"
+            >
+              原始 +{{ formatCount(hoveredHeatmap.cell.insertions) }} / −{{ formatCount(hoveredHeatmap.cell.deletions) }}（已过滤 Merge/异常提交）
+            </div>
+          </template>
+        </div>
+      </Teleport>
     </section>
 
     <!-- Trend Bar Chart -->

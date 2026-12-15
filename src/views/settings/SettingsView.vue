@@ -7,6 +7,7 @@ import ClassificationRulesPanel from "@/components/settings/ClassificationRulesP
 import ColorSchemeSettingsPanel from "@/components/settings/ColorSchemeSettingsPanel.vue";
 import { currentThemePreset, THEME_PRESETS } from "@/composables/useTheme";
 import { useAppStore } from "@/stores/app";
+import { useRepositoriesStore } from "@/stores/repositories";
 import { useUpdaterStore } from "@/stores/updater";
 import type { ThemeMode, VibrancyMode } from "@/types/ipc";
 
@@ -14,6 +15,7 @@ const darkThemePresets = computed(() => THEME_PRESETS.filter((p) => p.appearance
 const lightThemePresets = computed(() => THEME_PRESETS.filter((p) => p.appearance === "light"));
 
 const appStore = useAppStore();
+const repoStore = useRepositoriesStore();
 const updaterStore = useUpdaterStore();
 const manualPath = ref("");
 const newExclusion = ref("");
@@ -279,15 +281,15 @@ async function handleAddExclusion() {
       <!-- Auto Classification Rules (Primary Feature) -->
       <ClassificationRulesPanel />
 
-      <!-- Appearance & 10 Mainstream Day/Night Themes -->
+      <!-- Appearance & 20 Mainstream Day/Night Themes (10 Dark + 10 Light) -->
     <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">
-            外观与主流开发主题（10 套日夜主题）
+            外观与主流开发主题（日夜各 10 套 · 共 {{ THEME_PRESETS.length }} 套）
           </h2>
           <p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-            支持 GitHub、IDEA Darcula / Light、Dracula、Sublime Monokai、Tokyo Night、Solarized 等主流主题及波纹切换
+            覆盖 GitHub、IDEA、One Dark/Light、Catppuccin、Tokyo Night、Nord、Gruvbox、Dracula、Monokai、Solarized、Rosé Pine 等并支持波纹切换
           </p>
         </div>
         <div class="flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-0.5">
@@ -309,13 +311,13 @@ async function handleAddExclusion() {
       </div>
 
       <div class="mt-4 space-y-4">
-        <!-- Dark Themes (6) -->
+        <!-- Dark Themes (10) -->
         <div>
           <div class="mb-2 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
             <Moon class="h-3.5 w-3.5 text-[#818cf8]" />
             <span>夜晚深色主题（{{ darkThemePresets.length }} 套）</span>
           </div>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             <button
               v-for="preset in darkThemePresets"
               :key="preset.id"
@@ -374,13 +376,13 @@ async function handleAddExclusion() {
           </div>
         </div>
 
-        <!-- Light Themes (4) -->
+        <!-- Light Themes (10) -->
         <div>
           <div class="mb-2 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
             <Sun class="h-3.5 w-3.5 text-[#f59e0b]" />
             <span>白日浅色主题（{{ lightThemePresets.length }} 套）</span>
           </div>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             <button
               v-for="preset in lightThemePresets"
               :key="preset.id"
@@ -523,18 +525,28 @@ async function handleAddExclusion() {
               正在扫描目录（已发现 {{ appStore.scanProgress.foundRepos }} 个仓库）...
             </span>
             <span v-else>
-              已配置 {{ appStore.scanPaths.length }} 个扫描根目录，添加新目录后可在此按需手动触发扫描
+              已配置 {{ appStore.scanPaths.length }} 个扫描根目录；已删目录会自动清理，也可在仓库右键或详情页执行双重确认删除
             </span>
           </div>
-          <button
-            type="button"
-            class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] bg-[var(--accent-cobalt)] px-3 text-[12px] font-medium text-white hover:opacity-90 disabled:opacity-45"
-            :disabled="appStore.scanning || appStore.scanPaths.length === 0"
-            @click="appStore.triggerScan()"
-          >
-            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': appStore.scanning }" />
-            {{ appStore.scanning ? "扫描中..." : "立即扫描全部目录" }}
-          </button>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              @click="repoStore.pruneMissingRepositories()"
+            >
+              <Trash2 class="h-3.5 w-3.5" />
+              清理失效记录
+            </button>
+            <button
+              type="button"
+              class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] bg-[var(--accent-cobalt)] px-3 text-[12px] font-medium text-white hover:opacity-90 disabled:opacity-45"
+              :disabled="appStore.scanning || appStore.scanPaths.length === 0"
+              @click="appStore.triggerScan()"
+            >
+              <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': appStore.scanning }" />
+              {{ appStore.scanning ? "扫描中..." : "立即扫描全部目录" }}
+            </button>
+          </div>
         </div>
       </div>
 

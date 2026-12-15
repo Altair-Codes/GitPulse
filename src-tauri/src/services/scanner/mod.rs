@@ -38,7 +38,25 @@ pub fn discover_repositories_in_paths<F>(
 where
     F: FnMut(usize, usize, &Path),
 {
-    let exclusion_set: HashSet<String> = exclusions.iter().map(|s| s.to_lowercase()).collect();
+    let mut exclusion_names: HashSet<String> = HashSet::new();
+    let mut exclusion_paths: HashSet<String> = HashSet::new();
+    for raw in exclusions {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.contains('/') || trimmed.contains('\\') {
+            let norm = crate::platform::normalize_path(Path::new(trimmed))
+                .to_string_lossy()
+                .trim_end_matches(['/', '\\'])
+                .to_lowercase();
+            if !norm.is_empty() {
+                exclusion_paths.insert(norm);
+            }
+        } else {
+            exclusion_names.insert(trimmed.to_lowercase());
+        }
+    }
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut report = DiscoveryReport::default();
 
@@ -80,9 +98,20 @@ where
                 .to_lowercase();
 
             // Skip `.git` internals (also prevents scanning `.git/modules` twice unless discovered via submodule `.git` file)
-            if dir_name == ".git" || exclusion_set.contains(&dir_name) {
+            if dir_name == ".git" || exclusion_names.contains(&dir_name) {
                 iter.skip_current_dir();
                 continue;
+            }
+
+            if !exclusion_paths.is_empty() {
+                let norm_path = crate::platform::normalize_path(path)
+                    .to_string_lossy()
+                    .trim_end_matches(['/', '\\'])
+                    .to_lowercase();
+                if exclusion_paths.contains(&norm_path) {
+                    iter.skip_current_dir();
+                    continue;
+                }
             }
 
             // Skip macOS `.app` bundles and similar package dirs

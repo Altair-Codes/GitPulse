@@ -1,23 +1,31 @@
 use crate::database::Database;
 use crate::error::AppResult;
 use crate::models::{
-    DashboardSummary, FetchResult, PendingOverview, RepoDetail, RepoGroup, RepoListQuery,
-    RepoSummary, ScanResult,
+    DashboardSummary, DeleteRepositoryMode, DeleteRepositoryRequest, DeleteRepositoryResult,
+    FetchResult, PendingOverview, RepoDetail, RepoGroup, RepoListQuery, RepoSummary, ScanResult,
 };
 use crate::services::repository::RepositoryCoordinator;
 use crate::services::watcher::WatcherEngine;
 use tauri::{AppHandle, State};
 
 #[tauri::command]
-pub async fn get_dashboard_summary(db: State<'_, Database>) -> AppResult<DashboardSummary> {
+pub async fn get_dashboard_summary(
+    app: AppHandle,
+    db: State<'_, Database>,
+    coord: State<'_, RepositoryCoordinator>,
+) -> AppResult<DashboardSummary> {
+    let _ = coord.prune_missing(Some(&app));
     db.get_dashboard_summary()
 }
 
 #[tauri::command]
 pub async fn list_repositories(
+    app: AppHandle,
     db: State<'_, Database>,
+    coord: State<'_, RepositoryCoordinator>,
     query: RepoListQuery,
 ) -> AppResult<Vec<RepoSummary>> {
+    let _ = coord.prune_missing(Some(&app));
     db.list_repositories(&query)
 }
 
@@ -125,6 +133,39 @@ pub async fn delete_group(db: State<'_, Database>, group_id: String) -> AppResul
 }
 
 #[tauri::command]
-pub async fn get_pending_overview(db: State<'_, Database>) -> AppResult<PendingOverview> {
+pub async fn get_pending_overview(
+    app: AppHandle,
+    db: State<'_, Database>,
+    coord: State<'_, RepositoryCoordinator>,
+) -> AppResult<PendingOverview> {
+    let _ = coord.prune_missing(Some(&app));
     db.get_pending_overview()
+}
+
+#[tauri::command]
+pub async fn prune_missing_repositories(
+    app: AppHandle,
+    coord: State<'_, RepositoryCoordinator>,
+    watcher: State<'_, WatcherEngine>,
+) -> AppResult<usize> {
+    let removed = coord.prune_missing(Some(&app))?;
+    if removed > 0 {
+        let _ = watcher.rebuild_watches(Some(&app)).await;
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
+pub async fn delete_repository(
+    app: AppHandle,
+    coord: State<'_, RepositoryCoordinator>,
+    watcher: State<'_, WatcherEngine>,
+    request: DeleteRepositoryRequest,
+) -> AppResult<DeleteRepositoryResult> {
+    if request.mode != DeleteRepositoryMode::RecordOnly {
+        watcher.release_watches_temporarily().await;
+    }
+    let res = coord.delete_repository(&request, Some(&app)).await;
+    let _ = watcher.rebuild_watches(Some(&app)).await;
+    res
 }

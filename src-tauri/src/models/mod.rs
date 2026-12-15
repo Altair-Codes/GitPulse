@@ -433,6 +433,10 @@ pub struct NamedCount {
 pub struct HeatmapDayPoint {
     pub date: String,
     pub commits: i64,
+    pub insertions: i64,
+    pub deletions: i64,
+    pub effective_insertions: i64,
+    pub effective_deletions: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -529,6 +533,37 @@ pub struct FetchResult {
     pub success: bool,
     pub message: String,
     pub last_fetch_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeleteRepositoryMode {
+    RecordOnly,
+    DeleteGitOnly,
+    DeleteFolder,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteRepositoryRequest {
+    pub repo_id: String,
+    pub mode: DeleteRepositoryMode,
+    pub confirm_name: String,
+    pub confirmed_twice: bool,
+    #[serde(default)]
+    pub add_to_exclusions: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteRepositoryResult {
+    pub repository_id: String,
+    pub repository_name: String,
+    pub root_path: String,
+    pub mode: DeleteRepositoryMode,
+    pub deleted_disk_path: Option<String>,
+    pub added_exclusion: bool,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

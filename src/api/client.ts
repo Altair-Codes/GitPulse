@@ -579,9 +579,16 @@ export const browserMock = {
     ],
     heatmapSeries: Array.from({ length: 365 }).map((_, i) => {
       const d = new Date(now - (364 - i) * 86_400_000);
+      const commits = (i * 5 + 1) % 7 === 0 ? ((i % 4) + 1) : 0;
+      const effectiveInsertions = commits > 0 ? commits * 48 + ((i * 13) % 70) : 0;
+      const effectiveDeletions = commits > 0 ? commits * 14 + ((i * 7) % 25) : 0;
       return {
         date: d.toISOString().slice(0, 10),
-        commits: (i * 5 + 1) % 7 === 0 ? ((i % 4) + 1) : 0,
+        commits,
+        insertions: commits > 0 ? Math.round(effectiveInsertions * 1.25) : 0,
+        deletions: commits > 0 ? Math.round(effectiveDeletions * 1.2) : 0,
+        effectiveInsertions,
+        effectiveDeletions,
       };
     }),
     dailySeries: Array.from({ length: Math.min(days, 30) }).map((_, i) => {

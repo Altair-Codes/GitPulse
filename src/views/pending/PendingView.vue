@@ -7,14 +7,27 @@ import {
   CheckCircle2,
   CircleDot,
   RefreshCw,
+  Trash2,
 } from "lucide-vue-next";
 import RepoRow from "@/components/repo/RepoRow.vue";
+import RepoContextMenu from "@/components/repo/RepoContextMenu.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import { useRepositoriesStore } from "@/stores/repositories";
+import type { RepoSummary } from "@/types/ipc";
 
 const router = useRouter();
 const repoStore = useRepositoriesStore();
 const refreshingId = ref<string | null>(null);
+const ctxMenu = ref<{ open: boolean; x: number; y: number; repo: RepoSummary | null }>({
+  open: false,
+  x: 0,
+  y: 0,
+  repo: null,
+});
+
+function openContextMenu(e: MouseEvent, repo: RepoSummary) {
+  ctxMenu.value = { open: true, x: e.clientX, y: e.clientY, repo };
+}
 
 async function quickRefresh(repoId: string) {
   refreshingId.value = repoId;
@@ -77,6 +90,7 @@ onMounted(() => {
               @select="(item) => repoStore.openRepoDetail(item.id)"
               @toggle-favorite="(item) => repoStore.toggleFavorite(item)"
               @toggle-pinned="(item) => repoStore.togglePinned(item)"
+              @contextmenu="openContextMenu"
             />
           </div>
           <div class="flex shrink-0 items-center gap-1 pr-2">
@@ -94,6 +108,15 @@ onMounted(() => {
               @click="router.push(`/repositories/${r.id}`)"
             >
               处理详情
+            </button>
+            <button
+              type="button"
+              class="gp-pressable rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 py-1 text-[11px] text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
+              title="清理记录或删除仓库"
+              @click="repoStore.openDeleteModal(r)"
+            >
+              <Trash2 class="inline h-3 w-3" />
+              清理/删除
             </button>
           </div>
         </div>
@@ -211,5 +234,13 @@ onMounted(() => {
       </div>
     </section>
     </div>
+
+    <RepoContextMenu
+      :open="ctxMenu.open"
+      :x="ctxMenu.x"
+      :y="ctxMenu.y"
+      :repo="ctxMenu.repo"
+      @close="ctxMenu.open = false"
+    />
   </div>
 </template>

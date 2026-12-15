@@ -1,3 +1,4 @@
+use crate::database::repositories::is_repo_present_on_disk;
 use crate::database::Database;
 use crate::error::{AppError, AppResult};
 use crate::events::{
@@ -5,7 +6,8 @@ use crate::events::{
     EVENT_REPOSITORIES_CHANGED, EVENT_SCAN_PROGRESS, EVENT_TIMELINE_UPDATED,
 };
 use crate::models::{
-    DiffPayload, EventQuery, FetchResult, RepoDetail, RepoType, ScanResult, TimelineQuery,
+    DeleteRepositoryMode, DeleteRepositoryRequest, DeleteRepositoryResult, DiffPayload, EventQuery,
+    FetchResult, RepoDetail, RepoType, ScanResult, TimelineQuery,
 };
 use crate::services::git::inspector::inspect_repository_with_options;
 use crate::services::git::parser::parse_numstat;
@@ -81,6 +83,116 @@ fn has_git_metadata_changed_since(
     false
 }
 
+fn normalize_path_key(p: &Path) -> String {
+    crate::platform::normalize_path(p)
+        .to_string_lossy()
+        .trim_end_matches(['/', '\\'])
+        .to_lowercase()
+}
+
+fn is_path_descendant(candidate: &Path, parent: &Path) -> bool {
+    let cand_norm = crate::platform::normalize_path(candidate);
+    let parent_norm = crate::platform::normalize_path(parent);
+    if cand_norm == parent_norm {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        let c = normalize_path_key(&cand_norm);
+        let p = normalize_path_key(&parent_norm);
+        c.starts_with(&format!("{p}\\")) || c.starts_with(&format!("{p}/"))
+    }
+    #[cfg(not(windows))]
+    {
+        cand_norm.starts_with(&parent_norm)
+    }
+}
+
+fn validate_safe_deletion_target(target: &Path, scan_roots: &[String]) -> AppResult<()> {
+    if !target.is_absolute() {
+        return Err(AppError::InvalidInput("仅允许删除绝对路径下的本地仓库目录".to_string()));
+    }
+    let norm = crate::platform::normalize_path(target);
+    if norm.parent().is_none() || norm.components().count() < 3 {
+        return Err(AppError::InvalidInput(format!(
+            "安全保护：禁止删除系统根层级目录 ({})",
+            norm.display()
+        )));
+    }
+
+    let target_key = normalize_path_key(&norm);
+    if let Some(home) = dirs::home_dir() {
+        let home_norm = crate::platform::normalize_path(&home);
+        if target_key == normalize_path_key(&home_norm) {
+            return Err(AppError::InvalidInput(
+                "安全保护：禁止删除用户主目录".to_string(),
+            ));
+        }
+        for protected in [
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Pictures",
+            "Movies",
+            "Music",
+            "Applications",
+            "Library",
+            "Public",
+        ] {
+            if target_key == normalize_path_key(&home_norm.join(protected)) {
+                return Err(AppError::InvalidInput(format!(
+                    "安全保护：禁止删除系统标准目录 ({protected})"
+                )));
+            }
+        }
+    }
+
+    for root in scan_roots {
+        let root_path = Path::new(root);
+        let root_norm = crate::platform::normalize_path(root_path);
+        let root_key = normalize_path_key(&root_norm);
+        if target_key == root_key || is_path_descendant(&root_norm, &norm) {
+            return Err(AppError::InvalidInput(format!(
+                "安全保护：目标路径命中或包含已配置的扫描根目录 ({})",
+                root_norm.display()
+            )));
+        }
+    }
+
+    Ok(())
+}
+
+fn remove_path_force(path: &Path) -> AppResult<()> {
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(AppError::Io(err)),
+    };
+
+    if meta.file_type().is_symlink() || meta.is_file() {
+        if let Ok(mut perms) = std::fs::symlink_metadata(path).map(|m| m.permissions()) {
+            if perms.readonly() {
+                perms.set_readonly(false);
+                let _ = std::fs::set_permissions(path, perms);
+            }
+        }
+        std::fs::remove_file(path)?;
+        return Ok(());
+    }
+
+    for entry in walkdir::WalkDir::new(path).follow_links(false).into_iter().flatten() {
+        if let Ok(m) = entry.metadata() {
+            let mut perms = m.permissions();
+            if perms.readonly() {
+                perms.set_readonly(false);
+                let _ = std::fs::set_permissions(entry.path(), perms);
+            }
+        }
+    }
+    std::fs::remove_dir_all(path)?;
+    Ok(())
+}
+
 impl RepositoryCoordinator {
     pub fn new(db: Database, notifier: Arc<NotificationService>) -> Self {
         Self {
@@ -137,6 +249,32 @@ impl RepositoryCoordinator {
             .get_repository_summary_by_path(&key)
             .ok()
             .flatten();
+
+        if let Some(ref prev) = prev_summary {
+            if !is_repo_present_on_disk(&prev.root_path, &prev.git_dir, prev.repo_type.as_str()) {
+                let _ = self.db.delete_repository_record(&prev.id);
+                let _ = self.db.append_diagnostic_log(
+                    "info",
+                    "prune",
+                    Some(&prev.id),
+                    &format!("检测到本地目录或 .git 已删除，自动移除仓库记录: {}", prev.root_path),
+                    None,
+                );
+                if let Some(handle) = app {
+                    if emit_ui_and_tray {
+                        let _ = handle.emit(
+                            EVENT_REPOSITORIES_CHANGED,
+                            RepositoriesChangedPayload {
+                                repository_ids: vec![prev.id.clone()],
+                                reason: "pruned_missing".to_string(),
+                            },
+                        );
+                        crate::tray::refresh_tray_menu(handle, &self.db);
+                    }
+                }
+                return Ok((prev.id.clone(), true));
+            }
+        }
 
         let snapshot = match inspect_repository_with_options(path, hint_type, max_merge_diffs).await
         {
@@ -273,10 +411,28 @@ impl RepositoryCoordinator {
     ) -> AppResult<RepoDetail> {
         let summary = self.db.get_repository_summary(repo_id)?;
         let path = PathBuf::from(&summary.root_path);
-        if !path.exists() {
-            let _ = self.db.mark_missing_repositories(&[]);
+        if !is_repo_present_on_disk(&summary.root_path, &summary.git_dir, summary.repo_type.as_str())
+        {
+            let _ = self.db.delete_repository_record(&summary.id);
+            let _ = self.db.append_diagnostic_log(
+                "info",
+                "prune",
+                Some(&summary.id),
+                &format!("刷新时发现仓库目录或 .git 已不存在，已自动移除记录: {}", summary.root_path),
+                None,
+            );
+            if let Some(handle) = app {
+                let _ = handle.emit(
+                    EVENT_REPOSITORIES_CHANGED,
+                    RepositoriesChangedPayload {
+                        repository_ids: vec![summary.id.clone()],
+                        reason: "pruned_missing".to_string(),
+                    },
+                );
+                crate::tray::refresh_tray_menu(handle, &self.db);
+            }
             return Err(AppError::NotFound(format!(
-                "仓库目录已不存在: {}",
+                "仓库目录或 .git 已不存在，已自动从列表移除: {}",
                 summary.root_path
             )));
         }
@@ -284,6 +440,199 @@ impl RepositoryCoordinator {
             .sync_repository_path(&path, Some(summary.repo_type), app, reason, false)
             .await?;
         self.get_repository_detail(&synced_id)
+    }
+
+    pub fn prune_missing(&self, app: Option<&AppHandle>) -> AppResult<usize> {
+        let removed = self.db.prune_missing_repositories()?;
+        if removed.is_empty() {
+            return Ok(0);
+        }
+        let removed_ids: Vec<String> = removed.iter().map(|(id, _, _)| id.clone()).collect();
+        let _ = self.db.append_diagnostic_log(
+            "info",
+            "prune",
+            None,
+            &format!("自动清理 {} 个已不存在的本地仓库记录", removed.len()),
+            None,
+        );
+        if let Some(handle) = app {
+            let _ = handle.emit(
+                EVENT_REPOSITORIES_CHANGED,
+                RepositoriesChangedPayload {
+                    repository_ids: removed_ids,
+                    reason: "pruned_missing".to_string(),
+                },
+            );
+            crate::tray::refresh_tray_menu(handle, &self.db);
+        }
+        Ok(removed.len())
+    }
+
+    pub async fn delete_repository(
+        &self,
+        req: &DeleteRepositoryRequest,
+        app: Option<&AppHandle>,
+    ) -> AppResult<DeleteRepositoryResult> {
+        if !req.confirmed_twice {
+            return Err(AppError::InvalidInput(
+                "删除操作必须完成双重确认".to_string(),
+            ));
+        }
+
+        let summary = self.db.get_repository_summary(&req.repo_id)?;
+        let path_lock = self.lock_for_path(&summary.root_path).await;
+        let _guard = path_lock.lock().await;
+
+        if req.mode != DeleteRepositoryMode::RecordOnly
+            && req.confirm_name.trim() != summary.name.trim()
+        {
+            return Err(AppError::InvalidInput(
+                "二次确认输入的仓库目录名不匹配，已取消删除".to_string(),
+            ));
+        }
+
+        let scan_roots: Vec<String> = self
+            .db
+            .list_scan_paths()?
+            .into_iter()
+            .map(|p| p.path)
+            .collect();
+        let root = PathBuf::from(&summary.root_path);
+        let mut deleted_disk_path: Option<String> = None;
+        let mut added_exclusion = false;
+
+        match req.mode {
+            DeleteRepositoryMode::RecordOnly => {
+                if req.add_to_exclusions {
+                    self.db.add_scan_exclusion(&summary.root_path)?;
+                    added_exclusion = true;
+                }
+            }
+            DeleteRepositoryMode::DeleteGitOnly => {
+                if matches!(summary.repo_type, RepoType::Worktree | RepoType::Bare) {
+                    return Err(AppError::InvalidInput(
+                        "Worktree 或 Bare 仓库不支持仅删除 .git 记录，请改用「仅移除监控记录」或「删除本地文件夹」"
+                            .to_string(),
+                    ));
+                }
+                let shared = self
+                    .db
+                    .list_repositories_sharing_common_dir(&summary.common_git_dir, &summary.id)?;
+                if !shared.is_empty() {
+                    let names: Vec<String> = shared.into_iter().map(|(_, n, _)| n).collect();
+                    return Err(AppError::InvalidInput(format!(
+                        "仍有其他 Worktree 共享该 .git 目录（{}），请先清理关联 Worktree",
+                        names.join("、")
+                    )));
+                }
+                if root.exists() {
+                    validate_safe_deletion_target(&root, &scan_roots)?;
+                    let dot_git = root.join(".git");
+                    if dot_git.exists() {
+                        remove_path_force(&dot_git)?;
+                        deleted_disk_path = Some(dot_git.to_string_lossy().to_string());
+                    }
+                }
+            }
+            DeleteRepositoryMode::DeleteFolder => {
+                if summary.repo_type != RepoType::Worktree {
+                    let shared = self.db.list_repositories_sharing_common_dir(
+                        &summary.common_git_dir,
+                        &summary.id,
+                    )?;
+                    if !shared.is_empty() {
+                        let names: Vec<String> = shared.into_iter().map(|(_, n, _)| n).collect();
+                        return Err(AppError::InvalidInput(format!(
+                            "仍有其他 Worktree 共享该仓库 .git（{}），请先删除关联 Worktree",
+                            names.join("、")
+                        )));
+                    }
+                }
+                let all_repos = self.db.list_all_repo_root_paths()?;
+                let nested_children: Vec<String> = all_repos
+                    .into_iter()
+                    .filter(|(other_id, _, other_root)| {
+                        other_id != &summary.id && is_path_descendant(Path::new(other_root), &root)
+                    })
+                    .map(|(_, other_name, _)| other_name)
+                    .collect();
+                if !nested_children.is_empty() {
+                    return Err(AppError::InvalidInput(format!(
+                        "当前目录下还包含其他被监控的子仓库（{}），请先处理子仓库再删除该文件夹",
+                        nested_children.join("、")
+                    )));
+                }
+                if root.exists() {
+                    validate_safe_deletion_target(&root, &scan_roots)?;
+                    remove_path_force(&root)?;
+                    deleted_disk_path = Some(summary.root_path.clone());
+                }
+                if summary.repo_type == RepoType::Worktree {
+                    let common_dir = Path::new(&summary.common_git_dir);
+                    if common_dir.exists() {
+                        let _ = run_git_raw(common_dir, &["worktree", "prune"], 10).await;
+                    }
+                }
+            }
+        }
+
+        self.db.delete_repository_record(&summary.id)?;
+
+        let message = match req.mode {
+            DeleteRepositoryMode::RecordOnly => {
+                if added_exclusion {
+                    format!("已移除仓库「{}」监控记录并加入扫描排除规则", summary.name)
+                } else {
+                    format!("已移除仓库「{}」监控记录（本地目录保留）", summary.name)
+                }
+            }
+            DeleteRepositoryMode::DeleteGitOnly => {
+                if deleted_disk_path.is_some() {
+                    format!(
+                        "已删除仓库「{}」的 .git 记录并移出监控列表（业务文件已保留）",
+                        summary.name
+                    )
+                } else {
+                    format!("「{}」的 .git 目录已不存在，已清理监控记录", summary.name)
+                }
+            }
+            DeleteRepositoryMode::DeleteFolder => {
+                if deleted_disk_path.is_some() {
+                    format!("已彻底删除本地文件夹「{}」及 Git 记录", summary.name)
+                } else {
+                    format!("本地文件夹「{}」已不存在，已清理监控记录", summary.name)
+                }
+            }
+        };
+
+        let _ = self.db.append_diagnostic_log(
+            "warn",
+            "delete_repo",
+            Some(&summary.id),
+            &message,
+            None,
+        );
+
+        if let Some(handle) = app {
+            let _ = handle.emit(
+                EVENT_REPOSITORIES_CHANGED,
+                RepositoriesChangedPayload {
+                    repository_ids: vec![summary.id.clone()],
+                    reason: "deleted".to_string(),
+                },
+            );
+            crate::tray::refresh_tray_menu(handle, &self.db);
+        }
+
+        Ok(DeleteRepositoryResult {
+            repository_id: summary.id,
+            repository_name: summary.name,
+            root_path: summary.root_path,
+            mode: req.mode,
+            deleted_disk_path,
+            added_exclusion,
+            message,
+        })
     }
 
     pub fn get_repository_detail(&self, repo_id: &str) -> AppResult<RepoDetail> {
@@ -635,15 +984,15 @@ impl RepositoryCoordinator {
         let mut seen_paths = HashSet::new();
         let mut handles = Vec::new();
 
-        for (_id, root_path, git_dir, common_git_dir, last_scanned_at, is_dirty_or_anomaly) in repos
+        for (_id, root_path, git_dir, common_git_dir, repo_type, last_scanned_at, is_dirty_or_anomaly) in repos
         {
+            if !is_repo_present_on_disk(&root_path, &git_dir, &repo_type) {
+                continue;
+            }
             if !seen_paths.insert(root_path.clone()) {
                 continue;
             }
             let p = PathBuf::from(&root_path);
-            if !p.exists() {
-                continue;
-            }
             if !is_dirty_or_anomaly
                 && !has_git_metadata_changed_since(
                     Path::new(&git_dir),
@@ -709,6 +1058,7 @@ impl RepositoryCoordinator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::RepoListQuery;
     use std::process::Command;
     use tempfile::TempDir;
 
@@ -878,5 +1228,157 @@ mod tests {
         assert_eq!(reloaded.color_scheme.path_color, "#3b82f6");
         assert_eq!(reloaded.color_scheme.commit_fix_color, "#ef4444");
         assert_eq!(reloaded.commit_guideline_notes, "team rule v1");
+    }
+
+    #[tokio::test]
+    async fn prune_removes_deleted_folder_and_removed_dot_git() {
+        let tmp = TempDir::new().unwrap();
+        let repo_deleted = tmp.path().join("deleted-repo");
+        let repo_no_git = tmp.path().join("no-git-repo");
+        let repo_alive = tmp.path().join("alive-repo");
+
+        for dir in [&repo_deleted, &repo_no_git, &repo_alive] {
+            std::fs::create_dir_all(dir).unwrap();
+            git(dir, &["init", "-b", "main"]);
+            std::fs::write(dir.join("README.md"), "# hi\n").unwrap();
+            git(dir, &["add", "."]);
+            git(dir, &["commit", "-m", "chore: init"]);
+        }
+
+        let db = Database::open_in_memory().unwrap();
+        let coord = RepositoryCoordinator::new(db.clone(), Arc::new(NotificationService::new()));
+        coord
+            .scan_all(Some(vec![tmp.path().to_string_lossy().to_string()]), None)
+            .await
+            .unwrap();
+        assert_eq!(db.list_repositories(&RepoListQuery::default()).unwrap().len(), 3);
+
+        // Simulate external folder deletion and `.git` deletion
+        remove_path_force(&repo_deleted).unwrap();
+        remove_path_force(&repo_no_git.join(".git")).unwrap();
+
+        let pruned = coord.prune_missing(None).unwrap();
+        assert_eq!(pruned, 2);
+
+        let remaining = db.list_repositories(&RepoListQuery::default()).unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].name, "alive-repo");
+    }
+
+    #[tokio::test]
+    async fn delete_repository_enforces_double_confirm_and_three_modes() {
+        let tmp = TempDir::new().unwrap();
+        let r_record = tmp.path().join("repo-record");
+        let r_git = tmp.path().join("repo-git-only");
+        let r_folder = tmp.path().join("repo-folder");
+
+        for dir in [&r_record, &r_git, &r_folder] {
+            std::fs::create_dir_all(dir).unwrap();
+            git(dir, &["init", "-b", "main"]);
+            std::fs::write(dir.join("app.txt"), "hello\n").unwrap();
+            git(dir, &["add", "."]);
+            git(dir, &["commit", "-m", "feat: init"]);
+        }
+
+        let db = Database::open_in_memory().unwrap();
+        let root_str = tmp.path().to_string_lossy().to_string();
+        db.add_scan_path(&root_str, 4).unwrap();
+        let coord = RepositoryCoordinator::new(db.clone(), Arc::new(NotificationService::new()));
+        coord.scan_all(None, None).await.unwrap();
+
+        let list = db.list_repositories(&RepoListQuery::default()).unwrap();
+        assert_eq!(list.len(), 3);
+        let id_record = list.iter().find(|r| r.name == "repo-record").unwrap().id.clone();
+        let id_git = list.iter().find(|r| r.name == "repo-git-only").unwrap().id.clone();
+        let id_folder = list.iter().find(|r| r.name == "repo-folder").unwrap().id.clone();
+
+        // 1. Must enforce double confirmation and name match
+        let err_twice = coord
+            .delete_repository(
+                &DeleteRepositoryRequest {
+                    repo_id: id_git.clone(),
+                    mode: DeleteRepositoryMode::DeleteGitOnly,
+                    confirm_name: "repo-git-only".to_string(),
+                    confirmed_twice: false,
+                    add_to_exclusions: false,
+                },
+                None,
+            )
+            .await
+            .unwrap_err();
+        assert!(err_twice.to_string().contains("双重确认"));
+
+        let err_name = coord
+            .delete_repository(
+                &DeleteRepositoryRequest {
+                    repo_id: id_git.clone(),
+                    mode: DeleteRepositoryMode::DeleteGitOnly,
+                    confirm_name: "wrong-name".to_string(),
+                    confirmed_twice: true,
+                    add_to_exclusions: false,
+                },
+                None,
+            )
+            .await
+            .unwrap_err();
+        assert!(err_name.to_string().contains("不匹配"));
+
+        // 2. RecordOnly + add_to_exclusions
+        let res_record = coord
+            .delete_repository(
+                &DeleteRepositoryRequest {
+                    repo_id: id_record,
+                    mode: DeleteRepositoryMode::RecordOnly,
+                    confirm_name: String::new(),
+                    confirmed_twice: true,
+                    add_to_exclusions: true,
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(res_record.added_exclusion);
+        assert!(r_record.exists() && r_record.join(".git").exists());
+
+        // 3. DeleteGitOnly keeps business files, removes `.git`
+        let res_git = coord
+            .delete_repository(
+                &DeleteRepositoryRequest {
+                    repo_id: id_git,
+                    mode: DeleteRepositoryMode::DeleteGitOnly,
+                    confirm_name: "repo-git-only".to_string(),
+                    confirmed_twice: true,
+                    add_to_exclusions: false,
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(res_git.deleted_disk_path.is_some());
+        assert!(r_git.exists());
+        assert!(r_git.join("app.txt").exists());
+        assert!(!r_git.join(".git").exists());
+
+        // 4. DeleteFolder removes folder completely
+        let res_folder = coord
+            .delete_repository(
+                &DeleteRepositoryRequest {
+                    repo_id: id_folder,
+                    mode: DeleteRepositoryMode::DeleteFolder,
+                    confirm_name: "repo-folder".to_string(),
+                    confirmed_twice: true,
+                    add_to_exclusions: false,
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(res_folder.deleted_disk_path.is_some());
+        assert!(!r_folder.exists());
+
+        // Rescan should NOT rediscover excluded `repo-record`
+        let scan_after = coord.scan_all(None, None).await.unwrap();
+        assert_eq!(scan_after.discovered_repos, 0);
+        assert!(db.list_repositories(&RepoListQuery::default()).unwrap().is_empty());
     }
 }

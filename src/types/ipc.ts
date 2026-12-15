@@ -337,6 +337,10 @@ export interface NamedCount {
 export interface HeatmapDayPoint {
   date: string;
   commits: number;
+  insertions: number;
+  deletions: number;
+  effectiveInsertions: number;
+  effectiveDeletions: number;
 }
 
 export interface DailyCommitPoint {
@@ -417,6 +421,26 @@ export interface FetchResult {
   success: boolean;
   message: string;
   lastFetchAt: string | null;
+}
+
+export type DeleteRepositoryMode = "record_only" | "delete_git_only" | "delete_folder";
+
+export interface DeleteRepositoryRequest {
+  repoId: string;
+  mode: DeleteRepositoryMode;
+  confirmName: string;
+  confirmedTwice: boolean;
+  addToExclusions?: boolean;
+}
+
+export interface DeleteRepositoryResult {
+  repositoryId: string;
+  repositoryName: string;
+  rootPath: string;
+  mode: DeleteRepositoryMode;
+  deletedDiskPath: string | null;
+  addedExclusion: boolean;
+  message: string;
 }
 
 export interface WatcherStatus {

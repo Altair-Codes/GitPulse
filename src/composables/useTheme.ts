@@ -20,7 +20,7 @@ export interface ThemePresetMeta {
 }
 
 export const THEME_PRESETS: ThemePresetMeta[] = [
-  // 6 Dark Themes
+  // 10 Dark Themes
   {
     id: "gitpulse-dark",
     name: "GitPulse 暗夜",
@@ -71,7 +71,7 @@ export const THEME_PRESETS: ThemePresetMeta[] = [
     name: "Dracula 德古拉",
     subtitle: "经典深紫极客夜",
     appearance: "dark",
-    pairedId: "gitpulse-light",
+    pairedId: "rose-pine-dawn",
     swatches: {
       sidebar: "#21222c",
       canvas: "#282a36",
@@ -101,7 +101,7 @@ export const THEME_PRESETS: ThemePresetMeta[] = [
     name: "Tokyo Night",
     subtitle: "现代蓝紫午夜霓虹",
     appearance: "dark",
-    pairedId: "github-light",
+    pairedId: "tokyo-night-day",
     swatches: {
       sidebar: "#16161e",
       canvas: "#1a1b26",
@@ -111,8 +111,68 @@ export const THEME_PRESETS: ThemePresetMeta[] = [
       accent3: "#bb9af7",
     },
   },
+  {
+    id: "one-dark-pro",
+    name: "One Dark Pro",
+    subtitle: "VS Code 经典深灰蓝",
+    appearance: "dark",
+    pairedId: "one-light",
+    swatches: {
+      sidebar: "#21252b",
+      canvas: "#282c34",
+      card: "#2f343f",
+      accent1: "#98c379",
+      accent2: "#61afef",
+      accent3: "#e5c07b",
+    },
+  },
+  {
+    id: "catppuccin-mocha",
+    name: "Catppuccin Mocha",
+    subtitle: "柔和马卡龙深摩卡夜",
+    appearance: "dark",
+    pairedId: "catppuccin-latte",
+    swatches: {
+      sidebar: "#181825",
+      canvas: "#1e1e2e",
+      card: "#262639",
+      accent1: "#a6e3a1",
+      accent2: "#89b4fa",
+      accent3: "#f9e2af",
+    },
+  },
+  {
+    id: "nord-dark",
+    name: "Nord 极光暗夜",
+    subtitle: "北欧冷峻冰川极光灰蓝",
+    appearance: "dark",
+    pairedId: "nord-light",
+    swatches: {
+      sidebar: "#272c36",
+      canvas: "#2e3440",
+      card: "#3b4252",
+      accent1: "#a3be8c",
+      accent2: "#88c0d0",
+      accent3: "#ebcb8b",
+    },
+  },
+  {
+    id: "gruvbox-dark",
+    name: "Gruvbox Dark",
+    subtitle: "经典复古暖棕护眼暗色",
+    appearance: "dark",
+    pairedId: "gruvbox-light",
+    swatches: {
+      sidebar: "#1d2021",
+      canvas: "#282828",
+      card: "#32302f",
+      accent1: "#b8bb26",
+      accent2: "#83a598",
+      accent3: "#fabd2f",
+    },
+  },
 
-  // 4 Light Themes
+  // 10 Light Themes
   {
     id: "gitpulse-light",
     name: "GitPulse 晨曦",
@@ -171,6 +231,96 @@ export const THEME_PRESETS: ThemePresetMeta[] = [
       accent1: "#2aa198",
       accent2: "#268bd2",
       accent3: "#b58900",
+    },
+  },
+  {
+    id: "one-light",
+    name: "Atom One Light",
+    subtitle: "清爽中性浅灰开发工作台",
+    appearance: "light",
+    pairedId: "one-dark-pro",
+    swatches: {
+      sidebar: "#eaeaea",
+      canvas: "#fafafa",
+      card: "#ffffff",
+      accent1: "#50a14f",
+      accent2: "#4078f2",
+      accent3: "#c18401",
+    },
+  },
+  {
+    id: "catppuccin-latte",
+    name: "Catppuccin Latte",
+    subtitle: "柔和拿铁清爽粉彩浅色",
+    appearance: "light",
+    pairedId: "catppuccin-mocha",
+    swatches: {
+      sidebar: "#e6e9ef",
+      canvas: "#eff1f5",
+      card: "#fafbfe",
+      accent1: "#40a02b",
+      accent2: "#1e66f5",
+      accent3: "#df8e1d",
+    },
+  },
+  {
+    id: "tokyo-night-day",
+    name: "Tokyo Night Day",
+    subtitle: "东京晴日清透冷蓝白",
+    appearance: "light",
+    pairedId: "tokyo-night",
+    swatches: {
+      sidebar: "#d5d6db",
+      canvas: "#e1e2e7",
+      card: "#eef0f5",
+      accent1: "#587539",
+      accent2: "#2e7de9",
+      accent3: "#8c6c3e",
+    },
+  },
+  {
+    id: "nord-light",
+    name: "Nord Snow Storm",
+    subtitle: "北欧雪暴清冽冰蓝浅灰",
+    appearance: "light",
+    pairedId: "nord-dark",
+    swatches: {
+      sidebar: "#e5e9f0",
+      canvas: "#eceff4",
+      card: "#f7f9fc",
+      accent1: "#4f8a5b",
+      accent2: "#5e81ac",
+      accent3: "#b8842d",
+    },
+  },
+  {
+    id: "gruvbox-light",
+    name: "Gruvbox Light",
+    subtitle: "复古暖米黄高对比护眼纸张",
+    appearance: "light",
+    pairedId: "gruvbox-dark",
+    swatches: {
+      sidebar: "#ebdbb2",
+      canvas: "#fbf1c7",
+      card: "#fdf6dc",
+      accent1: "#79740e",
+      accent2: "#076678",
+      accent3: "#b57614",
+    },
+  },
+  {
+    id: "rose-pine-dawn",
+    name: "Rosé Pine Dawn",
+    subtitle: "低饱和松木晨露暖雅浅色",
+    appearance: "light",
+    pairedId: "dracula",
+    swatches: {
+      sidebar: "#f2e9e1",
+      canvas: "#faf4ed",
+      card: "#fffaf3",
+      accent1: "#286983",
+      accent2: "#907aa9",
+      accent3: "#ea9d34",
     },
   },
 ];
@@ -368,7 +518,7 @@ export async function switchThemeWithRipple(
 }
 
 /**
- * Switch directly to any of the 10 curated theme presets with smooth circular ripple.
+ * Switch directly to any of the 20 curated day/night theme presets (10 dark + 10 light) with smooth circular ripple.
  */
 export async function switchThemePresetWithRipple(
   presetId: string,

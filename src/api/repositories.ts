@@ -1,6 +1,8 @@
 import { browserMock, invokeCommand } from "./client";
 import type {
   DashboardSummary,
+  DeleteRepositoryRequest,
+  DeleteRepositoryResult,
   FetchResult,
   PendingOverview,
   RepoDetail,
@@ -75,4 +77,18 @@ export const repositoriesApi = {
 
   getPendingOverview: () =>
     invokeCommand<PendingOverview>("get_pending_overview", undefined, browserMock.pending),
+
+  pruneMissingRepositories: () =>
+    invokeCommand<number>("prune_missing_repositories", undefined, () => 0),
+
+  deleteRepository: (request: DeleteRepositoryRequest) =>
+    invokeCommand<DeleteRepositoryResult>("delete_repository", { request }, () => ({
+      repositoryId: request.repoId,
+      repositoryName: request.confirmName || "repo",
+      rootPath: "/mock/repo",
+      mode: request.mode,
+      deletedDiskPath: request.mode === "record_only" ? null : "/mock/repo",
+      addedExclusion: Boolean(request.addToExclusions),
+      message: "已执行删除操作（预览模式）",
+    })),
 };

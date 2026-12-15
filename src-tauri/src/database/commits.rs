@@ -682,24 +682,54 @@ impl Database {
                 "WITH hm_dedup AS (
                    SELECT * FROM (
                      SELECT c.committed_at,
+                            c.is_merge,
+                            c.is_outlier,
+                            c.insertions,
+                            c.deletions,
+                            c.effective_insertions,
+                            c.effective_deletions,
                             ROW_NUMBER() OVER (PARTITION BY c.common_git_dir, c.commit_hash ORDER BY c.id ASC) AS rn
                      FROM commits c
                      WHERE SUBSTR(c.committed_at, 1, 10) >= ?1
                    ) WHERE rn = 1
                  )
-                 SELECT SUBSTR(committed_at, 1, 10) AS day, COUNT(*)
+                 SELECT SUBSTR(committed_at, 1, 10) AS day,
+                        COUNT(*),
+                        COALESCE(SUM(insertions), 0),
+                        COALESCE(SUM(deletions), 0),
+                        COALESCE(SUM(CASE WHEN is_merge = 0 AND is_outlier = 0 THEN effective_insertions ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN is_merge = 0 AND is_outlier = 0 THEN effective_deletions ELSE 0 END), 0)
                  FROM hm_dedup
                  GROUP BY day",
             )?;
-            let hm_map: std::collections::HashMap<String, i64> = hm_stmt
-                .query_map([&heatmap_cutoff], |row| Ok((row.get(0)?, row.get(1)?)))?
+            let hm_map: std::collections::HashMap<String, (i64, i64, i64, i64, i64)> = hm_stmt
+                .query_map([&heatmap_cutoff], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        (
+                            row.get::<_, i64>(1)?,
+                            row.get::<_, i64>(2)?,
+                            row.get::<_, i64>(3)?,
+                            row.get::<_, i64>(4)?,
+                            row.get::<_, i64>(5)?,
+                        ),
+                    ))
+                })?
                 .collect::<rusqlite::Result<std::collections::HashMap<_, _>>>()?;
             let mut heatmap_series = Vec::with_capacity(365);
             for offset in (0..365).rev() {
                 let d = today - chrono::Duration::days(offset);
                 let key = d.format("%Y-%m-%d").to_string();
-                let commits = hm_map.get(&key).copied().unwrap_or(0);
-                heatmap_series.push(HeatmapDayPoint { date: key, commits });
+                let (commits, insertions, deletions, effective_insertions, effective_deletions) =
+                    hm_map.get(&key).copied().unwrap_or((0, 0, 0, 0, 0));
+                heatmap_series.push(HeatmapDayPoint {
+                    date: key,
+                    commits,
+                    insertions,
+                    deletions,
+                    effective_insertions,
+                    effective_deletions,
+                });
             }
 
             Ok(StatisticsSummary {
@@ -1005,5 +1035,17 @@ mod tests {
         assert_eq!(stats.effective_net_lines, 10);
         assert_eq!(stats.raw_insertions, 95020);
         assert_eq!(stats.outlier_commit_count, 1);
+
+        let today_key = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let hm_today = stats
+            .heatmap_series
+            .iter()
+            .find(|p| p.date == today_key)
+            .expect("today should exist in 365-day heatmap");
+        assert_eq!(hm_today.commits, 2);
+        assert_eq!(hm_today.insertions, 95020);
+        assert_eq!(hm_today.deletions, 10);
+        assert_eq!(hm_today.effective_insertions, 20);
+        assert_eq!(hm_today.effective_deletions, 10);
     }
 }

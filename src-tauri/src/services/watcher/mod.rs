@@ -129,6 +129,10 @@ impl WatcherEngine {
         self.status().await
     }
 
+    pub async fn release_watches_temporarily(&self) {
+        self.stop_watcher().await;
+    }
+
     async fn stop_watcher(&self) {
         let mut guard = self.state.write().await;
         guard.watcher = None;

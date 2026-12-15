@@ -217,6 +217,16 @@ onMounted(loadDetail);
             <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': repoStore.fetchingRemote }" />
             {{ repoStore.fetchingRemote ? "同步中..." : "同步远端状态" }}
           </button>
+          <button
+            type="button"
+            class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--accent-crimson)]/35 bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--accent-crimson)] hover:bg-[var(--accent-crimson-bg)]/40"
+            :disabled="writeBusy"
+            title="删除仓库记录、.git 或本地文件夹（双重确认）"
+            @click="repoStore.openDeleteModal(summary)"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+            删除仓库
+          </button>
         </div>
       </div>
 

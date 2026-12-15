@@ -1,7 +1,7 @@
 {
   "name": "gitpulse",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "description": "GitPulse (仓脉) - 跨平台本地 Git 仓库监控中枢",
   "scripts": {
