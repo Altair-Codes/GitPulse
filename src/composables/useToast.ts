@@ -16,10 +16,11 @@ export function pushToast(
   description?: string
 ) {
   const id = seq++;
+  const durationMs = tone === "error" ? 7000 : tone === "warning" ? 5000 : 3600;
   toasts.value.push({ id, title, description, tone });
   setTimeout(() => {
     toasts.value = toasts.value.filter((t) => t.id !== id);
-  }, 3600);
+  }, durationMs);
 }
 
 export function dismissToast(id: number) {

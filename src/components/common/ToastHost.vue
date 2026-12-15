@@ -7,7 +7,7 @@ const { toasts, dismissToast } = useToast();
 
 <template>
   <div
-    class="pointer-events-none fixed bottom-9 right-4 z-[80] flex w-80 flex-col gap-2"
+    class="pointer-events-none fixed bottom-9 right-4 z-[80] flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2"
     aria-live="polite"
   >
     <TransitionGroup name="gp-modal">
@@ -36,7 +36,8 @@ const { toasts, dismissToast } = useToast();
           <div class="text-[12px] font-medium text-[var(--text-primary)]">{{ t.title }}</div>
           <div
             v-if="t.description"
-            class="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]"
+            class="mt-0.5 line-clamp-4 break-words whitespace-pre-line text-[11px] leading-relaxed text-[var(--text-secondary)]"
+            :title="t.description"
           >
             {{ t.description }}
           </div>

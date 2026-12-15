@@ -4,7 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { isTauriRuntime } from "@/api/client";
+import { formatErrorMessage, isTauriRuntime } from "@/api/client";
 import { pushToast } from "@/composables/useToast";
 
 export type UpdaterStatus =
@@ -144,7 +144,7 @@ export const useUpdaterStore = defineStore("updater", () => {
       }
       return false;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = formatErrorMessage(err);
       errorMessage.value = msg;
       status.value = availableVersion.value ? "available" : "error";
       if (!silent) {
@@ -198,7 +198,7 @@ export const useUpdaterStore = defineStore("updater", () => {
       pushToast("更新安装完成", "success", "正在重启 GitPulse 以应用新版本...");
       await relaunch();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = formatErrorMessage(err);
       errorMessage.value = msg;
       status.value = "error";
       pushToast("热更下载或安装失败", "error", msg);

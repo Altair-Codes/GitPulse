@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { formatErrorMessage } from "@/api/client";
 import { gitWriteApi } from "@/api/gitWrite";
 import { pushToast } from "@/composables/useToast";
 import { useAppStore } from "@/stores/app";
@@ -63,7 +64,11 @@ export function useRepoWriteActions(
       }
       return out;
     } catch (err) {
-      pushToast("Git 操作失败", "error", String(err));
+      pushToast("Git 操作失败", "error", formatErrorMessage(err));
+      await Promise.all([
+        repoStore.refreshSingleRepo(repo.id).catch(() => {}),
+        safetyStore.loadOverview().catch(() => {}),
+      ]);
       return null;
     } finally {
       writeBusy.value = false;
@@ -82,7 +87,7 @@ export function useRepoWriteActions(
       );
       if (onAfterSuccess) await onAfterSuccess();
     } catch (err) {
-      pushToast("创建快照失败", "error", String(err));
+      pushToast("创建快照失败", "error", formatErrorMessage(err));
     } finally {
       writeBusy.value = false;
     }

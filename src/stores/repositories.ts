@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import { formatErrorMessage } from "@/api/client";
 import { gitWriteApi } from "@/api/gitWrite";
 import { repositoriesApi } from "@/api/repositories";
 import { classificationApi } from "@/api/classification";
@@ -219,6 +220,9 @@ export const useRepositoriesStore = defineStore("repositories", () => {
         pushToast("远端检查未完成", "warning", res.message);
       }
       return res;
+    } catch (err) {
+      pushToast("远端状态同步失败", "error", formatErrorMessage(err));
+      return undefined;
     } finally {
       fetchingRemote.value = false;
     }
@@ -248,7 +252,7 @@ export const useRepositoriesStore = defineStore("repositories", () => {
       }
       return res;
     } catch (err) {
-      pushToast("一键同步失败", "error", String(err));
+      pushToast("一键同步失败", "error", formatErrorMessage(err));
       return null;
     } finally {
       const next = { ...syncingRepoIds.value };

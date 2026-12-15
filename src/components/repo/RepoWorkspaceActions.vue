@@ -14,6 +14,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-vue-next";
+import { formatErrorMessage } from "@/api/client";
 import { gitWriteApi } from "@/api/gitWrite";
 import { visualGitApi } from "@/api/visualGit";
 import CommitMessageText from "@/components/common/CommitMessageText.vue";
@@ -214,7 +215,7 @@ async function runAction(fn: () => Promise<void>) {
     await loadStashes();
     emit("updated");
   } catch (err) {
-    pushToast("Git 操作失败", "error", String(err));
+    pushToast("Git 操作失败", "error", formatErrorMessage(err));
   } finally {
     busy.value = false;
   }

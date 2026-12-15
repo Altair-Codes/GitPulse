@@ -27,6 +27,69 @@ import type {
   WorktreeGroup,
 } from "@/types/ipc";
 
+export class IpcCommandError extends Error {
+  readonly code?: string;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = "IpcCommandError";
+    this.code = code;
+  }
+
+  override toString(): string {
+    return this.message;
+  }
+}
+
+export function formatErrorMessage(err: unknown): string {
+  if (typeof err === "string") {
+    return err.trim() || "未知错误";
+  }
+  if (err instanceof IpcCommandError) {
+    return err.message.trim() || "未知错误";
+  }
+  if (err instanceof Error) {
+    return err.message.trim() || err.name || "未知错误";
+  }
+  if (err && typeof err === "object") {
+    const record = err as Record<string, unknown>;
+    if (typeof record.message === "string" && record.message.trim()) {
+      return record.message.trim();
+    }
+    if (typeof record.error === "string" && record.error.trim()) {
+      return record.error.trim();
+    }
+    if (record.error && typeof record.error === "object") {
+      return formatErrorMessage(record.error);
+    }
+    try {
+      const json = JSON.stringify(err);
+      if (json && json !== "{}") {
+        return json;
+      }
+    } catch {
+      // ignore circular object serialization failure
+    }
+    return "未知错误";
+  }
+  const text = String(err ?? "").trim();
+  return text || "未知错误";
+}
+
+export function normalizeIpcError(err: unknown): IpcCommandError {
+  if (err instanceof IpcCommandError) {
+    return err;
+  }
+  const code =
+    err &&
+    typeof err === "object" &&
+    "code" in err &&
+    typeof (err as { code?: unknown }).code === "string"
+      ? (err as { code: string }).code
+      : undefined;
+  return new IpcCommandError(formatErrorMessage(err), code);
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -37,12 +100,16 @@ export async function invokeCommand<T>(
   browserFallback?: () => T | Promise<T>
 ): Promise<T> {
   if (isTauriRuntime()) {
-    return invoke<T>(cmd, args);
+    try {
+      return await invoke<T>(cmd, args);
+    } catch (err) {
+      throw normalizeIpcError(err);
+    }
   }
   if (browserFallback) {
     return await browserFallback();
   }
-  throw new Error(`Tauri runtime unavailable for command: ${cmd}`);
+  throw new IpcCommandError(`Tauri runtime unavailable for command: ${cmd}`);
 }
 
 export async function listenEvent<T>(

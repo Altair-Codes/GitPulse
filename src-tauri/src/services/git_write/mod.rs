@@ -227,6 +227,16 @@ impl GitWriteEngine {
                     duration_ms,
                     created_at: Utc::now().to_rfc3339(),
                 });
+                let _ = self
+                    .coordinator
+                    .sync_repository_path(
+                        root,
+                        Some(repo.repo_type.clone()),
+                        app,
+                        operation_type,
+                        false,
+                    )
+                    .await;
                 if let Some(handle) = app {
                     let _ = handle.emit(EVENT_SAFETY_CHANGED, &repo.id);
                 }
@@ -1121,22 +1131,36 @@ impl GitWriteEngine {
             &repo,
             &root,
             "pull",
-            if rebase { "git pull --rebase" } else { "git pull" },
+            if rebase {
+                "git pull --rebase"
+            } else {
+                "git pull --no-rebase --no-edit"
+            },
             PreSnapshotMode::None,
             async move {
-                let mut args = vec!["pull"];
-                if rebase {
-                    args.push("--rebase");
-                }
-                let out = run_git_write_raw(&root_ref, &args, &[], 45).await?;
+                let args: &[&str] = if rebase {
+                    &["pull", "--rebase"]
+                } else {
+                    &["pull", "--no-rebase", "--no-edit"]
+                };
+                let out =
+                    run_git_write_raw(&root_ref, args, &[("GIT_EDITOR", "true")], 60).await?;
+                let stdout = out.stdout_lossy();
                 if out.status_code != 0 {
-                    return Err(AppError::Git(if out.stderr.is_empty() {
-                        out.stdout_lossy()
-                    } else {
-                        out.stderr
-                    }));
+                    return Err(AppError::Git(format_git_pull_error(
+                        &out.stderr,
+                        &stdout,
+                        out.status_code,
+                        rebase,
+                    )));
                 }
-                Ok("已从远端拉取并更新当前分支".to_string())
+                if stdout.contains("Already up to date.")
+                    || out.stderr.contains("Already up to date.")
+                {
+                    Ok("当前分支已是最新，无需更新".to_string())
+                } else {
+                    Ok("已从远端拉取并更新当前分支".to_string())
+                }
             },
             app,
         )
@@ -2171,6 +2195,115 @@ async fn live_dirty_count(root: &Path) -> usize {
         .unwrap_or(0)
 }
 
+fn combine_git_output(stderr: &str, stdout: &str, fallback: &str) -> String {
+    let err = stderr.trim();
+    let out = stdout.trim();
+    match (err.is_empty(), out.is_empty()) {
+        (true, true) => fallback.to_string(),
+        (false, true) => err.to_string(),
+        (true, false) => out.to_string(),
+        (false, false) => {
+            if err == out || out.contains(err) {
+                out.to_string()
+            } else if err.contains(out) {
+                err.to_string()
+            } else {
+                format!("{err}\n{out}")
+            }
+        }
+    }
+}
+
+fn compact_git_detail(raw: &str) -> String {
+    let all_lines: Vec<&str> = raw
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    if all_lines.is_empty() {
+        return String::new();
+    }
+
+    let filtered: Vec<&str> = all_lines
+        .iter()
+        .copied()
+        .filter(|line| {
+            let trimmed = line.trim();
+            !trimmed.starts_with("From ")
+                && !trimmed.starts_with("* [")
+                && !trimmed.starts_with("= [up to date]")
+        })
+        .collect();
+
+    let chosen = if filtered.is_empty() {
+        all_lines
+    } else {
+        filtered
+    };
+    let joined = chosen.into_iter().take(6).collect::<Vec<_>>().join("\n");
+    if joined.chars().count() > 420 {
+        let truncated: String = joined.chars().take(417).collect();
+        format!("{truncated}...")
+    } else {
+        joined
+    }
+}
+
+fn format_git_pull_error(stderr: &str, stdout: &str, status_code: i32, rebase: bool) -> String {
+    let combined = combine_git_output(stderr, stdout, &format!("git pull 退出码 {status_code}"));
+    let lower = combined.to_ascii_lowercase();
+
+    let hint = if lower.contains("your local changes to the following files would be overwritten")
+        || lower.contains("untracked working tree files would be overwritten")
+    {
+        "工作区存在未提交修改或未跟踪文件，将与远端更新发生冲突；请先提交、暂存 (Stash) 或清理后再拉取"
+    } else if lower.contains("cannot pull with rebase: you have unstaged changes")
+        || lower.contains("your index contains uncommitted changes")
+    {
+        "工作区或暂存区存在未提交改动，无法执行 Rebase 拉取；请先提交或暂存后再试"
+    } else if lower.contains("conflict")
+        || lower.contains("automatic merge failed")
+        || lower.contains("fix conflicts")
+    {
+        "拉取时发生代码冲突，请前往「工作区」解决冲突后再提交，或点击中止操作回退"
+    } else if lower.contains("there is no tracking information")
+        || lower.contains("no upstream branch")
+        || lower.contains("specify which branch you want to merge")
+    {
+        "当前分支尚未绑定远端上游分支，请先设置上游跟踪分支或确认远端分支是否存在"
+    } else if lower.contains("you are not currently on a branch") {
+        "当前处于游离头指针 (Detached HEAD) 状态，请先切换到本地分支后再拉取"
+    } else if lower.contains("need to specify how to reconcile divergent branches")
+        || lower.contains("not possible to fast-forward")
+    {
+        "本地分支与远端已分叉，无法直接快进；请使用普通拉取合并或先暂存本地修改"
+    } else if lower.contains("authentication failed")
+        || lower.contains("could not read username")
+        || lower.contains("could not read password")
+        || lower.contains("permission denied (publickey)")
+        || lower.contains("terminal prompts disabled")
+    {
+        "远端认证失败或缺少非交互凭证，请检查 SSH 密钥或 Git Credential 凭证配置"
+    } else if lower.contains("could not resolve host")
+        || lower.contains("failed to connect")
+        || lower.contains("connection timed out")
+        || lower.contains("unable to access")
+    {
+        "无法连接远程仓库，请检查网络、代理设置或远端地址是否可达"
+    } else if rebase {
+        "变基拉取失败"
+    } else {
+        "拉取更新失败"
+    };
+
+    let detail = compact_git_detail(&combined);
+    if detail.is_empty() {
+        hint.to_string()
+    } else {
+        format!("{hint}\n{detail}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2671,6 +2804,198 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(repo_root.join("README.md")).unwrap(),
             "merged cleanly\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn pull_handles_fast_forward_diverged_dirty_and_conflict() {
+        let dir = TempDir::new().expect("temp dir");
+        let bare_remote = dir.path().join("remote.git");
+        let peer_root = dir.path().join("peer");
+        let local_root = dir.path().join("local");
+        let snap_root = dir.path().join("snapshots");
+        std::fs::create_dir_all(&bare_remote).unwrap();
+        std::fs::create_dir_all(&snap_root).unwrap();
+
+        let init_bare = run_git_write_raw(&bare_remote, &["init", "--bare"], &[], 10)
+            .await
+            .unwrap();
+        assert_eq!(init_bare.status_code, 0);
+
+        let clone_peer = run_git_write_raw(
+            dir.path(),
+            &["clone", bare_remote.to_str().unwrap(), "peer"],
+            &[],
+            10,
+        )
+        .await
+        .unwrap();
+        assert_eq!(clone_peer.status_code, 0);
+
+        for root in [&peer_root] {
+            run_git_write_raw(root, &["checkout", "-B", "main"], &[], 5)
+                .await
+                .unwrap();
+            run_git_write_raw(root, &["config", "user.name", "GitPulse Test"], &[], 5)
+                .await
+                .unwrap();
+            run_git_write_raw(root, &["config", "user.email", "test@gitpulse.local"], &[], 5)
+                .await
+                .unwrap();
+            run_git_write_raw(root, &["config", "core.autocrlf", "false"], &[], 5)
+                .await
+                .unwrap();
+        }
+
+        std::fs::write(peer_root.join("README.md"), "base\n").unwrap();
+        run_git_write_raw(&peer_root, &["add", "README.md"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&peer_root, &["commit", "-m", "init"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&peer_root, &["push", "-u", "origin", "main"], &[], 10)
+            .await
+            .unwrap();
+
+        let clone_local = run_git_write_raw(
+            dir.path(),
+            &["clone", "-b", "main", bare_remote.to_str().unwrap(), "local"],
+            &[],
+            10,
+        )
+        .await
+        .unwrap();
+        assert_eq!(clone_local.status_code, 0);
+
+        run_git_write_raw(&local_root, &["config", "user.name", "GitPulse Local"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(
+            &local_root,
+            &["config", "user.email", "local@gitpulse.local"],
+            &[],
+            5,
+        )
+        .await
+        .unwrap();
+        run_git_write_raw(&local_root, &["config", "core.autocrlf", "false"], &[], 5)
+            .await
+            .unwrap();
+
+        let db = Database::open_in_memory_with_snapshot_dir(snap_root).unwrap();
+        let inspected = inspect_repository_with_options(&local_root, None, 0)
+            .await
+            .unwrap();
+        let repo_id = db
+            .upsert_repository_and_status(&inspected.repo, &inspected.status)
+            .unwrap();
+        let lock_pool = RepoWriteLockPool::new();
+        let notifier = Arc::new(NotificationService::new());
+        let coordinator = RepositoryCoordinator::new(db.clone(), notifier);
+        let snapshots = SnapshotService::new(db.clone(), lock_pool.clone());
+        let writer = GitWriteEngine::new(db.clone(), coordinator, snapshots, lock_pool);
+
+        // 1. Fast-forward pull succeeds
+        std::fs::write(peer_root.join("README.md"), "remote v2\n").unwrap();
+        run_git_write_raw(&peer_root, &["add", "README.md"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&peer_root, &["commit", "-m", "remote v2"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&peer_root, &["push"], &[], 10)
+            .await
+            .unwrap();
+
+        let ff_res = writer.pull(&repo_id, false, None).await.unwrap();
+        assert!(ff_res.success);
+        assert_eq!(
+            std::fs::read_to_string(local_root.join("README.md"))
+                .unwrap()
+                .replace("\r\n", "\n"),
+            "remote v2\n"
+        );
+
+        // 2. Diverged non-conflicting pull (--no-rebase --no-edit) succeeds without pull.rebase config
+        std::fs::write(local_root.join("local.txt"), "local side\n").unwrap();
+        run_git_write_raw(&local_root, &["add", "local.txt"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&local_root, &["commit", "-m", "local side"], &[], 5)
+            .await
+            .unwrap();
+
+        std::fs::write(peer_root.join("peer.txt"), "peer side\n").unwrap();
+        run_git_write_raw(&peer_root, &["add", "peer.txt"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&peer_root, &["commit", "-m", "peer side"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&peer_root, &["push"], &[], 10)
+            .await
+            .unwrap();
+
+        let diverged_res = writer.pull(&repo_id, false, None).await.unwrap();
+        assert!(diverged_res.success);
+        assert!(local_root.join("local.txt").exists());
+        assert!(local_root.join("peer.txt").exists());
+
+        // 3. Dirty working tree overwritten error returns clear Chinese hint and filename
+        std::fs::write(peer_root.join("README.md"), "remote v3\n").unwrap();
+        run_git_write_raw(&peer_root, &["add", "README.md"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&peer_root, &["commit", "-m", "remote v3"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&peer_root, &["push"], &[], 10)
+            .await
+            .unwrap();
+
+        std::fs::write(local_root.join("README.md"), "dirty local edit\n").unwrap();
+        let dirty_err = writer
+            .pull(&repo_id, false, None)
+            .await
+            .expect_err("dirty file blocking merge should error");
+        let dirty_msg = dirty_err.to_string();
+        assert!(
+            dirty_msg.contains("工作区存在未提交修改"),
+            "unexpected dirty pull msg: {dirty_msg}"
+        );
+        assert!(
+            dirty_msg.contains("README.md"),
+            "dirty pull msg should mention file name: {dirty_msg}"
+        );
+
+        // 4. Real merge conflict surfaces stdout CONFLICT message and syncs conflicted_count into DB
+        run_git_write_raw(&local_root, &["add", "README.md"], &[], 5)
+            .await
+            .unwrap();
+        run_git_write_raw(&local_root, &["commit", "-m", "local conflict edit"], &[], 5)
+            .await
+            .unwrap();
+
+        let conflict_err = writer
+            .pull(&repo_id, false, None)
+            .await
+            .expect_err("conflicting pull should error");
+        let conflict_msg = conflict_err.to_string();
+        assert!(
+            conflict_msg.contains("发生代码冲突"),
+            "unexpected conflict pull msg: {conflict_msg}"
+        );
+        assert!(
+            conflict_msg.contains("CONFLICT"),
+            "conflict pull msg should preserve stdout CONFLICT details: {conflict_msg}"
+        );
+
+        let updated_summary = db.get_repository_summary(&repo_id).unwrap();
+        assert!(
+            updated_summary.status.conflicted_count >= 1,
+            "failed pull must sync conflicted_count into DB, got {}",
+            updated_summary.status.conflicted_count
         );
     }
 }
