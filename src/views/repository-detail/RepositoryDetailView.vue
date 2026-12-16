@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   Camera,
+  Check,
   Clock,
+  Copy,
   Download,
   GitBranch,
   GitMerge,
@@ -20,6 +22,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-vue-next";
+import { formatErrorMessage } from "@/api/client";
 import { repositoriesApi } from "@/api/repositories";
 import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import StatusBadge from "@/components/common/StatusBadge.vue";
@@ -32,11 +35,13 @@ import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
 import { getReflogEventBadgeStyle } from "@/composables/useColorScheme";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useRepoWriteActions } from "@/composables/useRepoWriteActions";
+import { pushToast } from "@/composables/useToast";
 import { useRepositoriesStore } from "@/stores/repositories";
 import {
   buildBranchRefBadges,
   buildCombinedLocalBranchBadges,
 } from "@/utils/branchRefs";
+import { copyTextToClipboard } from "@/utils/clipboard";
 import type { RepoDetail } from "@/types/ipc";
 
 const route = useRoute();
@@ -53,6 +58,32 @@ const activeSection = ref<"branches" | "commits" | "workspace" | "worktrees" | "
 
 const repoId = computed(() => String(route.params.id || ""));
 const summary = computed(() => detail.value?.summary ?? null);
+const copiedName = ref(false);
+let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearCopiedTimer() {
+  if (copiedTimer !== null) {
+    clearTimeout(copiedTimer);
+    copiedTimer = null;
+  }
+}
+
+async function handleCopyRepoName(targetName?: string | null) {
+  const name = targetName ?? (summary.value?.customName || summary.value?.name);
+  if (!name) return;
+  try {
+    await copyTextToClipboard(name);
+    copiedName.value = true;
+    clearCopiedTimer();
+    copiedTimer = setTimeout(() => {
+      copiedName.value = false;
+      copiedTimer = null;
+    }, 1500);
+    pushToast("已复制项目名", "success", name);
+  } catch (err) {
+    pushToast("复制项目名失败", "error", formatErrorMessage(err));
+  }
+}
 
 const {
   writeBusy,
@@ -138,8 +169,13 @@ async function removeTag(tagId: string) {
   await loadDetail();
 }
 
-watch(repoId, loadDetail);
+watch(repoId, () => {
+  copiedName.value = false;
+  clearCopiedTimer();
+  loadDetail();
+});
 onMounted(loadDetail);
+onUnmounted(clearCopiedTimer);
 </script>
 
 <template>
@@ -244,15 +280,35 @@ onMounted(loadDetail);
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
-                <h1 class="text-[18px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                  {{ summary.customName || summary.name }}
+                <h1 class="-ml-1.5 min-w-0 max-w-full">
+                  <button
+                    type="button"
+                    class="group gp-pressable inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-item)] px-1.5 py-0.5 text-left text-[18px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)]"
+                    :title="`点击复制项目名：${summary.customName || summary.name}`"
+                    @click="handleCopyRepoName()"
+                  >
+                    <span class="min-w-0 truncate">
+                      {{ summary.customName || summary.name }}
+                    </span>
+                    <Check
+                      v-if="copiedName"
+                      class="h-4 w-4 shrink-0 text-[var(--accent-pulse)]"
+                    />
+                    <Copy
+                      v-else
+                      class="h-4 w-4 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                    />
+                  </button>
                 </h1>
-                <span
+                <button
                   v-if="summary.customName"
-                  class="font-mono text-[12px] text-[var(--text-muted)]"
+                  type="button"
+                  class="gp-pressable rounded px-1 py-0.5 font-mono text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-secondary)]"
+                  :title="`点击复制原目录名：${summary.name}`"
+                  @click="handleCopyRepoName(summary.name)"
                 >
                   ({{ summary.name }})
-                </span>
+                </button>
                 <StatusBadge :repo="summary" />
                 <span
                   v-if="summary.remotePlatform"

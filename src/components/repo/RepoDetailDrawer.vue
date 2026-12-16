@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
   Camera,
+  Check,
   Clock,
+  Copy,
   Download,
   GitBranch,
   GitMerge,
@@ -23,6 +25,7 @@ import {
   Upload,
   X,
 } from "lucide-vue-next";
+import { formatErrorMessage } from "@/api/client";
 import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
@@ -33,12 +36,14 @@ import DangerousActionModal from "@/components/safety/DangerousActionModal.vue";
 import { getReflogEventBadgeStyle } from "@/composables/useColorScheme";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { useRepoWriteActions } from "@/composables/useRepoWriteActions";
+import { pushToast } from "@/composables/useToast";
 import { useAppStore } from "@/stores/app";
 import { useRepositoriesStore } from "@/stores/repositories";
 import {
   buildBranchRefBadges,
   buildCombinedLocalBranchBadges,
 } from "@/utils/branchRefs";
+import { copyTextToClipboard } from "@/utils/clipboard";
 
 const router = useRouter();
 const appStore = useAppStore();
@@ -68,6 +73,40 @@ const effectiveDrawerWidth = computed(() => {
 
 const detail = computed(() => repoStore.selectedDetail);
 const summary = computed(() => detail.value?.summary ?? null);
+const copiedName = ref(false);
+let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearCopiedTimer() {
+  if (copiedTimer !== null) {
+    clearTimeout(copiedTimer);
+    copiedTimer = null;
+  }
+}
+
+watch(
+  () => summary.value?.id,
+  () => {
+    copiedName.value = false;
+    clearCopiedTimer();
+  }
+);
+
+async function handleCopyRepoName() {
+  const name = summary.value?.customName || summary.value?.name;
+  if (!name) return;
+  try {
+    await copyTextToClipboard(name);
+    copiedName.value = true;
+    clearCopiedTimer();
+    copiedTimer = setTimeout(() => {
+      copiedName.value = false;
+      copiedTimer = null;
+    }, 1500);
+    pushToast("已复制项目名", "success", name);
+  } catch (err) {
+    pushToast("复制项目名失败", "error", formatErrorMessage(err));
+  }
+}
 
 const {
   writeBusy,
@@ -117,6 +156,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   resizing.value = false;
+  clearCopiedTimer();
   window.removeEventListener("resize", handleWindowResize);
 });
 
@@ -173,11 +213,30 @@ async function handleGroupChange(e: Event) {
       <div class="flex items-start justify-between gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3.5">
         <div class="min-w-0 flex-1">
           <div class="flex min-w-0 items-center gap-2">
-            <h2
-              class="min-w-0 truncate text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]"
-              :title="summary?.customName ? `${summary.customName} (${summary.name})` : summary?.name"
-            >
-              {{ summary?.customName || summary?.name || "加载中..." }}
+            <h2 class="-ml-1 min-w-0 max-w-full">
+              <button
+                type="button"
+                class="group gp-pressable inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-item)] px-1 py-0.5 text-left text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-default disabled:hover:bg-transparent"
+                :disabled="!summary"
+                :title="
+                  summary
+                    ? `点击复制项目名：${summary.customName || summary.name}${summary.customName ? ` (${summary.name})` : ''}`
+                    : undefined
+                "
+                @click="handleCopyRepoName"
+              >
+                <span class="min-w-0 truncate">
+                  {{ summary?.customName || summary?.name || "加载中..." }}
+                </span>
+                <Check
+                  v-if="summary && copiedName"
+                  class="h-3.5 w-3.5 shrink-0 text-[var(--accent-pulse)]"
+                />
+                <Copy
+                  v-else-if="summary"
+                  class="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                />
+              </button>
             </h2>
             <StatusBadge v-if="summary" :repo="summary" class="shrink-0" />
           </div>
