@@ -535,6 +535,17 @@ pub struct FetchResult {
     pub last_fetch_at: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshAllResult {
+    pub total_repos: usize,
+    pub refreshed_repos: usize,
+    pub changed_repos: usize,
+    pub removed_missing: usize,
+    pub failed_repos: usize,
+    pub duration_ms: u64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeleteRepositoryMode {

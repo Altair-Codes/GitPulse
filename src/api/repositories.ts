@@ -5,6 +5,7 @@ import type {
   DeleteRepositoryResult,
   FetchResult,
   PendingOverview,
+  RefreshAllResult,
   RepoDetail,
   RepoGroup,
   RepoListQuery,
@@ -36,6 +37,20 @@ export const repositoriesApi = {
   refreshRepository: (repoId: string) =>
     invokeCommand<RepoDetail>("refresh_repository", { repoId }, () =>
       browserMock.repoDetail(repoId)
+    ),
+
+  refreshAllRepositories: (repositoryIds?: string[] | null) =>
+    invokeCommand<RefreshAllResult>(
+      "refresh_all_repositories",
+      { repositoryIds: repositoryIds ?? null },
+      () => ({
+        totalRepos: browserMock.repos().length,
+        refreshedRepos: browserMock.repos().length,
+        changedRepos: 0,
+        removedMissing: 0,
+        failedRepos: 0,
+        durationMs: 120,
+      })
     ),
 
   manualFetchRepository: (repoId: string) =>

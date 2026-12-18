@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useVirtualizer } from "@tanstack/vue-virtual";
-import { FolderPlus, LayoutGrid, List, Search, SlidersHorizontal, Table2 } from "lucide-vue-next";
+import { FolderPlus, LayoutGrid, List, RefreshCw, Search, SlidersHorizontal, Table2 } from "lucide-vue-next";
 import RepoRow from "@/components/repo/RepoRow.vue";
 import RepoTableView, { type TableColumnsConfig } from "@/components/repo/RepoTableView.vue";
 import RepoCardView from "@/components/repo/RepoCardView.vue";
@@ -289,6 +289,20 @@ onMounted(() => {
             </label>
           </div>
         </div>
+
+        <button
+          type="button"
+          class="gp-pressable inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="repoStore.refreshingAll"
+          :title="repoStore.refreshingAll ? '正在刷新 Git 最新状态...' : '手动刷新当前 Git 最新状态'"
+          :aria-label="repoStore.refreshingAll ? '正在刷新 Git 最新状态...' : '手动刷新当前 Git 最新状态'"
+          @click="repoStore.refreshAllRepositories()"
+        >
+          <RefreshCw
+            class="h-3.5 w-3.5"
+            :class="{ 'animate-spin text-[var(--accent-cobalt)]': repoStore.refreshingAll }"
+          />
+        </button>
       </div>
     </div>
 

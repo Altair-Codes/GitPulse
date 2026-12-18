@@ -190,6 +190,7 @@ pub fn run() {
             commands::repositories::get_repository_detail,
             commands::repositories::scan_repositories,
             commands::repositories::refresh_repository,
+            commands::repositories::refresh_all_repositories,
             commands::repositories::manual_fetch_repository,
             commands::repositories::toggle_repository_favorite,
             commands::repositories::toggle_repository_pinned,

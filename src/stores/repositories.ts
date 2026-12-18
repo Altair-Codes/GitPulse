@@ -16,6 +16,7 @@ import type {
   DeleteRepositoryResult,
   GitSyncResult,
   PendingOverview,
+  RefreshAllResult,
   RepoDetail,
   RepoGroup,
   RepoListQuery,
@@ -52,6 +53,7 @@ export const useRepositoriesStore = defineStore("repositories", () => {
   const drawerWidth = ref<number>(loadInitialDrawerWidth());
   const loadingList = ref(false);
   const loadingDetail = ref(false);
+  const refreshingAll = ref(false);
   const fetchingRemote = ref(false);
   const syncingRepoIds = ref<Record<string, boolean>>({});
   const deleteModalRepo = ref<RepoSummary | null>(null);
@@ -208,6 +210,80 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     return detail;
   }
 
+  async function refreshAllRepositories(
+    repositoryIds?: string[] | null
+  ): Promise<RefreshAllResult | null> {
+    if (refreshingAll.value) return null;
+    refreshingAll.value = true;
+    const appStore = useAppStore();
+    const timelineStore = useTimelineStore();
+    try {
+      const res = await repositoriesApi.refreshAllRepositories(repositoryIds);
+      const refreshTasks: Promise<unknown>[] = [
+        loadDashboard().catch(() => {}),
+        loadRepositories().catch(() => {}),
+        loadGroups().catch(() => {}),
+        loadTags().catch(() => {}),
+        loadPending().catch(() => {}),
+        watcherApi
+          .getStatus()
+          .then((st) => {
+            appStore.watcherStatus = st;
+          })
+          .catch(() => {}),
+      ];
+      if (res.changedRepos > 0) {
+        refreshTasks.push(timelineStore.loadCommits(true).catch(() => {}));
+      }
+      if (selectedRepoId.value) {
+        const currentId = selectedRepoId.value;
+        refreshTasks.push(
+          repositoriesApi
+            .getRepositoryDetail(currentId)
+            .then((detail) => {
+              if (selectedRepoId.value === currentId) {
+                selectedDetail.value = detail;
+              }
+            })
+            .catch(() => closeRepoDetail().catch(() => {}))
+        );
+      }
+      await Promise.all(refreshTasks);
+
+      const durationSec = (res.durationMs / 1000).toFixed(2);
+      if (res.totalRepos === 0) {
+        pushToast("暂无纳管仓库", "info", "请先添加或扫描本地 Git 项目目录");
+      } else if (res.changedRepos > 0 || res.removedMissing > 0) {
+        const parts = [`更新 ${res.changedRepos} 个仓库状态`];
+        if (res.removedMissing > 0) parts.push(`移除 ${res.removedMissing} 个失效目录`);
+        if (res.failedRepos > 0) parts.push(`失败 ${res.failedRepos} 个`);
+        pushToast(
+          "Git 状态已刷新",
+          res.failedRepos > 0 ? "warning" : "success",
+          `${parts.join(" · ")}（${durationSec}s）`
+        );
+      } else if (res.failedRepos > 0) {
+        pushToast(
+          "部分仓库状态刷新失败",
+          "warning",
+          `共检查 ${res.totalRepos} 个仓库 · 失败 ${res.failedRepos} 个`
+        );
+      } else {
+        pushToast(
+          "Git 状态已是最新",
+          "info",
+          `已检查 ${res.refreshedRepos} 个仓库（${durationSec}s）`
+        );
+      }
+      return res;
+    } catch (err) {
+      pushToast("刷新 Git 状态失败", "error", formatErrorMessage(err));
+      return null;
+    } finally {
+      refreshingAll.value = false;
+    }
+  }
+
   async function fetchSingleRepo(repoId: string) {
     if (fetchingRemote.value) return;
     fetchingRemote.value = true;
@@ -332,6 +408,7 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     drawerWidth,
     loadingList,
     loadingDetail,
+    refreshingAll,
     fetchingRemote,
     syncingRepoIds,
     deleteModalRepo,
@@ -349,6 +426,7 @@ export const useRepositoriesStore = defineStore("repositories", () => {
     refreshSelectedRepo,
     manualFetchSelectedRepo,
     refreshSingleRepo,
+    refreshAllRepositories,
     fetchSingleRepo,
     syncSingleRepo,
     addTagToRepo,

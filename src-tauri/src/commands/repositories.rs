@@ -2,7 +2,8 @@ use crate::database::Database;
 use crate::error::AppResult;
 use crate::models::{
     DashboardSummary, DeleteRepositoryMode, DeleteRepositoryRequest, DeleteRepositoryResult,
-    FetchResult, PendingOverview, RepoDetail, RepoGroup, RepoListQuery, RepoSummary, ScanResult,
+    FetchResult, PendingOverview, RefreshAllResult, RepoDetail, RepoGroup, RepoListQuery,
+    RepoSummary, ScanResult,
 };
 use crate::services::repository::RepositoryCoordinator;
 use crate::services::watcher::WatcherEngine;
@@ -58,6 +59,23 @@ pub async fn refresh_repository(
     coord
         .refresh_repository_by_id(&repo_id, Some(&app), "manual")
         .await
+}
+
+#[tauri::command]
+pub async fn refresh_all_repositories(
+    app: AppHandle,
+    coord: State<'_, RepositoryCoordinator>,
+    watcher: State<'_, WatcherEngine>,
+    repository_ids: Option<Vec<String>>,
+) -> AppResult<RefreshAllResult> {
+    let res = coord
+        .refresh_all_repositories(repository_ids, Some(&app))
+        .await?;
+    if res.removed_missing > 0 {
+        let _ = watcher.rebuild_watches(Some(&app)).await;
+    }
+    watcher.mark_synced(Some(&app)).await;
+    Ok(res)
 }
 
 #[tauri::command]

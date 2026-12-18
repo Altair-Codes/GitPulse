@@ -423,6 +423,15 @@ export interface FetchResult {
   lastFetchAt: string | null;
 }
 
+export interface RefreshAllResult {
+  totalRepos: number;
+  refreshedRepos: number;
+  changedRepos: number;
+  removedMissing: number;
+  failedRepos: number;
+  durationMs: number;
+}
+
 export type DeleteRepositoryMode = "record_only" | "delete_git_only" | "delete_folder";
 
 export interface DeleteRepositoryRequest {

@@ -538,6 +538,7 @@ onUnmounted(clearCopiedTimer);
             <RepoCommitGraphTab
               v-else-if="activeSection === 'commits'"
               :repository-id="summary.id"
+              :branches="detail.branches"
               :write-busy="writeBusy"
               :refresh-key="summary.status.updatedAt"
               @revert="handleRevertCommit"

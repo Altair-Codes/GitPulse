@@ -7,10 +7,11 @@ use crate::events::{
 };
 use crate::models::{
     DeleteRepositoryMode, DeleteRepositoryRequest, DeleteRepositoryResult, DiffPayload, EventQuery,
-    FetchResult, RepoDetail, RepoType, ScanResult, TimelineQuery,
+    FetchResult, RefreshAllResult, RepoDetail, RepoListQuery, RepoSummary, RepoType, ScanResult,
+    TimelineQuery,
 };
-use crate::services::git::inspector::inspect_repository_with_options;
-use crate::services::git::parser::parse_numstat;
+use crate::services::git::inspector::{file_mtime_rfc3339, inspect_repository_with_options};
+use crate::services::git::parser::{parse_numstat, parse_status_porcelain_v2, ParsedStatus};
 use crate::services::git::run_git_raw;
 use crate::services::notification::NotificationService;
 use crate::services::scanner::discover_repositories_in_paths;
@@ -29,6 +30,7 @@ pub struct RepositoryCoordinator {
     repo_locks: Arc<Mutex<std::collections::HashMap<String, Arc<Mutex<()>>>>>,
     last_scan_duration_ms: Arc<AtomicU64>,
     poll_in_progress: Arc<AtomicBool>,
+    refresh_all_in_progress: Arc<AtomicBool>,
     last_poll_epoch_ms: Arc<AtomicU64>,
 }
 
@@ -81,6 +83,163 @@ fn has_git_metadata_changed_since(
         }
     }
     false
+}
+
+fn dir_has_mtime_after(
+    dir: &Path,
+    check_from: SystemTime,
+    max_depth: usize,
+    remaining_budget: &mut usize,
+) -> bool {
+    if !dir.exists() {
+        return false;
+    }
+    if let Ok(meta) = std::fs::metadata(dir) {
+        if let Ok(modified) = meta.modified() {
+            if modified > check_from {
+                return true;
+            }
+        }
+    }
+    if max_depth == 0 {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return true;
+    };
+    for entry in entries.flatten() {
+        if *remaining_budget == 0 {
+            return true;
+        }
+        *remaining_budget -= 1;
+        if let Ok(meta) = entry.metadata() {
+            if let Ok(modified) = meta.modified() {
+                if modified > check_from {
+                    return true;
+                }
+            }
+            if meta.is_dir()
+                && dir_has_mtime_after(&entry.path(), check_from, max_depth - 1, remaining_budget)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn has_git_metadata_changed_deep(
+    git_dir: &Path,
+    common_git_dir: &Path,
+    last_scanned_rfc3339: &str,
+) -> bool {
+    let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(last_scanned_rfc3339) else {
+        return true;
+    };
+    let baseline: SystemTime = parsed.into();
+    let check_from = baseline
+        .checked_sub(Duration::from_secs(1))
+        .unwrap_or(baseline);
+
+    let candidates = [
+        git_dir.join("HEAD"),
+        git_dir.join("index"),
+        git_dir.join("MERGE_HEAD"),
+        git_dir.join("REBASE_HEAD"),
+        git_dir.join("CHERRY_PICK_HEAD"),
+        git_dir.join("logs").join("HEAD"),
+        common_git_dir.join("packed-refs"),
+        common_git_dir.join("FETCH_HEAD"),
+        common_git_dir.join("config"),
+        common_git_dir.join("worktrees"),
+    ];
+    for p in candidates {
+        if let Ok(meta) = std::fs::metadata(&p) {
+            if let Ok(modified) = meta.modified() {
+                if modified > check_from {
+                    return true;
+                }
+            }
+        }
+    }
+
+    let mut budget = 256usize;
+    for ref_dir in [
+        common_git_dir.join("refs").join("heads"),
+        common_git_dir.join("refs").join("remotes"),
+        common_git_dir.join("refs").join("tags"),
+    ] {
+        if dir_has_mtime_after(&ref_dir, check_from, 3, &mut budget) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_fast_status_unchanged(
+    prev: &RepoSummary,
+    parsed: &ParsedStatus,
+    is_merging: bool,
+    is_rebasing: bool,
+    is_cherry_picking: bool,
+    last_fetch_at: &Option<String>,
+    root_path: &Path,
+) -> bool {
+    let prev_branch = prev
+        .status
+        .current_branch
+        .as_deref()
+        .filter(|s| !s.is_empty());
+    let now_branch = parsed
+        .current_branch
+        .as_deref()
+        .filter(|s| !s.is_empty());
+
+    if prev_branch != now_branch
+        || prev.status.head_oid != parsed.head_oid
+        || prev.status.is_detached != parsed.is_detached
+        || prev.status.upstream_branch != parsed.upstream_branch
+        || prev.status.ahead_count != parsed.ahead_count
+        || prev.status.behind_count != parsed.behind_count
+        || prev.status.staged_count != parsed.staged_count
+        || prev.status.unstaged_count != parsed.unstaged_count
+        || prev.status.untracked_count != parsed.untracked_count
+        || prev.status.conflicted_count != parsed.conflicted_count
+        || prev.status.is_merging != is_merging
+        || prev.status.is_rebasing != is_rebasing
+        || prev.status.is_cherry_picking != is_cherry_picking
+        || &prev.status.last_fetch_at != last_fetch_at
+    {
+        return false;
+    }
+
+    if prev.status.workspace_items.len() != parsed.workspace_items.len() {
+        return false;
+    }
+    for (a, b) in prev
+        .status
+        .workspace_items
+        .iter()
+        .zip(parsed.workspace_items.iter())
+    {
+        if a.path != b.path || a.state != b.state || a.status_code != b.status_code {
+            return false;
+        }
+    }
+
+    if !parsed.workspace_items.is_empty() {
+        if let Some(ref prev_mod) = prev.last_modified_at {
+            for item in parsed.workspace_items.iter().take(20) {
+                if let Some(mt) = file_mtime_rfc3339(&root_path.join(&item.path)) {
+                    if mt > *prev_mod {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
+    true
 }
 
 fn normalize_path_key(p: &Path) -> String {
@@ -201,6 +360,7 @@ impl RepositoryCoordinator {
             repo_locks: Arc::new(Mutex::new(std::collections::HashMap::new())),
             last_scan_duration_ms: Arc::new(AtomicU64::new(0)),
             poll_in_progress: Arc::new(AtomicBool::new(false)),
+            refresh_all_in_progress: Arc::new(AtomicBool::new(false)),
             last_poll_epoch_ms: Arc::new(AtomicU64::new(0)),
         }
     }
@@ -294,10 +454,6 @@ impl RepositoryCoordinator {
         let common_git_dir = snapshot.repo.common_git_dir.clone();
         let branch_now = snapshot.status.current_branch.clone();
         let head_now = snapshot.status.head_oid.clone();
-        let dirty_now = snapshot.status.staged_count
-            + snapshot.status.unstaged_count
-            + snapshot.status.untracked_count
-            + snapshot.status.conflicted_count;
         let has_anomaly = snapshot.status.conflicted_count > 0
             || snapshot.status.is_detached
             || snapshot.status.is_merging
@@ -321,16 +477,31 @@ impl RepositoryCoordinator {
         let state_changed = match prev_summary.as_ref() {
             None => true,
             Some(prev) => {
-                let prev_dirty = prev.status.staged_count
-                    + prev.status.unstaged_count
-                    + prev.status.untracked_count
-                    + prev.status.conflicted_count;
+                let prev_branch = prev
+                    .status
+                    .current_branch
+                    .as_deref()
+                    .filter(|s| !s.is_empty());
+                let now_branch = branch_now.as_deref().filter(|s| !s.is_empty());
+                let local_branch_count =
+                    snapshot.branches.iter().filter(|b| !b.is_remote).count() as i64;
                 new_commits > 0
-                    || prev.status.current_branch != branch_now
+                    || prev_branch != now_branch
                     || prev.status.head_oid != head_now
-                    || prev_dirty != dirty_now
+                    || prev.status.is_detached != snapshot.status.is_detached
+                    || prev.status.upstream_branch != snapshot.status.upstream_branch
                     || prev.status.ahead_count != snapshot.status.ahead_count
                     || prev.status.behind_count != snapshot.status.behind_count
+                    || prev.status.staged_count != snapshot.status.staged_count
+                    || prev.status.unstaged_count != snapshot.status.unstaged_count
+                    || prev.status.untracked_count != snapshot.status.untracked_count
+                    || prev.status.conflicted_count != snapshot.status.conflicted_count
+                    || prev.status.is_merging != snapshot.status.is_merging
+                    || prev.status.is_rebasing != snapshot.status.is_rebasing
+                    || prev.status.is_cherry_picking != snapshot.status.is_cherry_picking
+                    || prev.status.last_fetch_at != snapshot.status.last_fetch_at
+                    || prev.branch_count != local_branch_count
+                    || prev.worktree_count != snapshot.worktrees.len() as i64
             }
         };
 
@@ -1053,6 +1224,246 @@ impl RepositoryCoordinator {
         }
         Ok(true)
     }
+
+    pub async fn refresh_all_repositories(
+        &self,
+        repository_ids: Option<Vec<String>>,
+        app: Option<&AppHandle>,
+    ) -> AppResult<RefreshAllResult> {
+        if self
+            .refresh_all_in_progress
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err(AppError::InvalidInput(
+                "正在刷新仓库状态，请稍候".to_string(),
+            ));
+        }
+        let _refresh_guard = PollGuard {
+            flag: self.refresh_all_in_progress.clone(),
+        };
+
+        let start = Instant::now();
+        let all_repos = self.db.list_repositories(&RepoListQuery::default())?;
+        let targets: Vec<RepoSummary> = match repository_ids {
+            Some(ids) if !ids.is_empty() => {
+                let id_set: HashSet<String> = ids.into_iter().collect();
+                all_repos
+                    .into_iter()
+                    .filter(|r| id_set.contains(&r.id))
+                    .collect()
+            }
+            _ => all_repos,
+        };
+
+        let total_repos = targets.len();
+        if total_repos == 0 {
+            return Ok(RefreshAllResult {
+                total_repos: 0,
+                refreshed_repos: 0,
+                changed_repos: 0,
+                removed_missing: 0,
+                failed_repos: 0,
+                duration_ms: start.elapsed().as_millis() as u64,
+            });
+        }
+
+        enum RefreshItemOutcome {
+            Unchanged,
+            Changed(String),
+            Removed(String),
+            Failed,
+        }
+
+        let semaphore = Arc::new(Semaphore::new(6));
+        let mut handles = Vec::with_capacity(total_repos);
+
+        for summary in targets {
+            let permit = semaphore
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|e| AppError::Internal(e.to_string()))?;
+            let coord = self.clone();
+            let app_clone = app.cloned();
+            handles.push(tokio::spawn(async move {
+                let _p = permit;
+                if !is_repo_present_on_disk(
+                    &summary.root_path,
+                    &summary.git_dir,
+                    summary.repo_type.as_str(),
+                ) {
+                    let path_lock = coord.lock_for_path(&summary.root_path).await;
+                    let _guard = path_lock.lock().await;
+                    if !is_repo_present_on_disk(
+                        &summary.root_path,
+                        &summary.git_dir,
+                        summary.repo_type.as_str(),
+                    ) {
+                        let _ = coord.db.delete_repository_record(&summary.id);
+                        let _ = coord.db.append_diagnostic_log(
+                            "info",
+                            "prune",
+                            Some(&summary.id),
+                            &format!(
+                                "手动刷新时检测到目录或 .git 已删除，自动移除仓库记录: {}",
+                                summary.root_path
+                            ),
+                            None,
+                        );
+                        return RefreshItemOutcome::Removed(summary.id);
+                    }
+                }
+
+                let path = PathBuf::from(&summary.root_path);
+                let mut fast_status_diff = false;
+
+                if summary.repo_type != RepoType::Bare && summary.is_accessible {
+                    if let Ok(out) = run_git_raw(
+                        &path,
+                        &[
+                            "--no-optional-locks",
+                            "status",
+                            "--porcelain=v2",
+                            "--branch",
+                            "-z",
+                        ],
+                        10,
+                    )
+                    .await
+                    {
+                        if out.status_code == 0 {
+                            let parsed = parse_status_porcelain_v2(&out.stdout);
+                            let git_dir_path = Path::new(&summary.git_dir);
+                            let common_git_dir_path = Path::new(&summary.common_git_dir);
+                            let is_merging = git_dir_path.join("MERGE_HEAD").exists();
+                            let is_rebasing = git_dir_path.join("REBASE_HEAD").exists()
+                                || git_dir_path.join("rebase-merge").exists()
+                                || git_dir_path.join("rebase-apply").exists();
+                            let is_cherry_picking =
+                                git_dir_path.join("CHERRY_PICK_HEAD").exists();
+                            let last_fetch_at =
+                                file_mtime_rfc3339(&common_git_dir_path.join("FETCH_HEAD"));
+
+                            let status_unchanged = is_fast_status_unchanged(
+                                &summary,
+                                &parsed,
+                                is_merging,
+                                is_rebasing,
+                                is_cherry_picking,
+                                &last_fetch_at,
+                                &path,
+                            );
+                            fast_status_diff = !status_unchanged;
+
+                            if status_unchanged
+                                && !has_git_metadata_changed_deep(
+                                    git_dir_path,
+                                    common_git_dir_path,
+                                    &summary.last_scanned_at,
+                                )
+                            {
+                                return RefreshItemOutcome::Unchanged;
+                            }
+                        }
+                    }
+                }
+
+                match coord
+                    .sync_repository_path_inner(
+                        &path,
+                        Some(summary.repo_type.clone()),
+                        app_clone.as_ref(),
+                        "manual_refresh",
+                        false,
+                        2,
+                        false,
+                    )
+                    .await
+                {
+                    Ok((id, state_changed)) => {
+                        if !is_repo_present_on_disk(
+                            &summary.root_path,
+                            &summary.git_dir,
+                            summary.repo_type.as_str(),
+                        ) {
+                            RefreshItemOutcome::Removed(id)
+                        } else if state_changed || fast_status_diff {
+                            RefreshItemOutcome::Changed(id)
+                        } else {
+                            RefreshItemOutcome::Unchanged
+                        }
+                    }
+                    Err(_) => RefreshItemOutcome::Failed,
+                }
+            }));
+        }
+
+        let mut refreshed_repos = 0usize;
+        let mut changed_ids = Vec::new();
+        let mut removed_ids = Vec::new();
+        let mut failed_repos = 0usize;
+
+        for h in handles {
+            match h.await {
+                Ok(RefreshItemOutcome::Unchanged) => {
+                    refreshed_repos += 1;
+                }
+                Ok(RefreshItemOutcome::Changed(id)) => {
+                    refreshed_repos += 1;
+                    changed_ids.push(id);
+                }
+                Ok(RefreshItemOutcome::Removed(id)) => {
+                    removed_ids.push(id);
+                }
+                Ok(RefreshItemOutcome::Failed) | Err(_) => {
+                    failed_repos += 1;
+                }
+            }
+        }
+
+        let changed_repos = changed_ids.len();
+        let removed_missing = removed_ids.len();
+        let elapsed_ms = start.elapsed().as_millis() as u64;
+
+        self.last_poll_epoch_ms
+            .store(now_epoch_ms(), Ordering::Relaxed);
+
+        let _ = self.db.append_diagnostic_log(
+            "info",
+            "refresh",
+            None,
+            &format!(
+                "手动全量刷新完成：共 {} 个仓库，状态更新 {} 个，移除失效 {} 个，失败 {} 个",
+                total_repos, changed_repos, removed_missing, failed_repos
+            ),
+            Some(elapsed_ms as i64),
+        );
+
+        if let Some(handle) = app {
+            if !changed_ids.is_empty() || !removed_ids.is_empty() {
+                let mut affected_ids = changed_ids;
+                affected_ids.extend(removed_ids);
+                let _ = handle.emit(
+                    EVENT_REPOSITORIES_CHANGED,
+                    RepositoriesChangedPayload {
+                        repository_ids: affected_ids,
+                        reason: "manual_refresh".to_string(),
+                    },
+                );
+                crate::tray::refresh_tray_menu(handle, &self.db);
+            }
+        }
+
+        Ok(RefreshAllResult {
+            total_repos,
+            refreshed_repos,
+            changed_repos,
+            removed_missing,
+            failed_repos,
+            duration_ms: elapsed_ms,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -1380,5 +1791,71 @@ mod tests {
         let scan_after = coord.scan_all(None, None).await.unwrap();
         assert_eq!(scan_after.discovered_repos, 0);
         assert!(db.list_repositories(&RepoListQuery::default()).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn manual_refresh_all_detects_dirty_branch_commit_and_missing() {
+        let tmp = TempDir::new().unwrap();
+        let repo_a = tmp.path().join("repo-a");
+        let repo_b = tmp.path().join("repo-b");
+        for dir in [&repo_a, &repo_b] {
+            std::fs::create_dir_all(dir).unwrap();
+            git(dir, &["init", "-b", "main"]);
+            std::fs::write(dir.join("file.txt"), "v1\n").unwrap();
+            git(dir, &["add", "file.txt"]);
+            git(dir, &["commit", "-m", "init"]);
+        }
+
+        let db = Database::open_in_memory().unwrap();
+        let notifier = Arc::new(NotificationService::new());
+        let coord = RepositoryCoordinator::new(db.clone(), notifier);
+        let id_a = coord
+            .sync_repository_path(&repo_a, None, None, "test", false)
+            .await
+            .unwrap();
+        let id_b = coord
+            .sync_repository_path(&repo_b, None, None, "test", false)
+            .await
+            .unwrap();
+
+        // 1. Clean state -> no changes reported
+        let res_clean = coord.refresh_all_repositories(None, None).await.unwrap();
+        assert_eq!(res_clean.total_repos, 2);
+        assert_eq!(res_clean.refreshed_repos, 2);
+        assert_eq!(res_clean.changed_repos, 0);
+        assert_eq!(res_clean.removed_missing, 0);
+        assert_eq!(res_clean.failed_repos, 0);
+
+        // 2. Dirty workspace + untracked file in repo_a (does not touch .git/index)
+        std::fs::write(repo_a.join("file.txt"), "v1\nv2\n").unwrap();
+        std::fs::write(repo_a.join("untracked.txt"), "hello\n").unwrap();
+
+        let res_dirty = coord.refresh_all_repositories(None, None).await.unwrap();
+        assert_eq!(res_dirty.total_repos, 2);
+        assert_eq!(res_dirty.changed_repos, 1);
+        let sum_a = db.get_repository_summary(&id_a).unwrap();
+        assert_eq!(sum_a.status.unstaged_count, 1);
+        assert_eq!(sum_a.status.untracked_count, 1);
+
+        // 3. Commit in repo_a & switch branch in repo_b
+        git(&repo_a, &["add", "."]);
+        git(&repo_a, &["commit", "-m", "feat: update"]);
+        git(&repo_b, &["checkout", "-b", "feat/refresh"]);
+
+        let res_commit_branch = coord.refresh_all_repositories(None, None).await.unwrap();
+        assert_eq!(res_commit_branch.changed_repos, 2);
+        let sum_a2 = db.get_repository_summary(&id_a).unwrap();
+        assert_eq!(sum_a2.status.unstaged_count, 0);
+        assert_eq!(sum_a2.status.untracked_count, 0);
+        assert_eq!(sum_a2.status.latest_commit_message.as_deref(), Some("feat: update"));
+        let sum_b2 = db.get_repository_summary(&id_b).unwrap();
+        assert_eq!(sum_b2.status.current_branch.as_deref(), Some("feat/refresh"));
+
+        // 4. Delete repo_b from disk -> detected as missing and removed
+        std::fs::remove_dir_all(&repo_b).unwrap();
+        let res_missing = coord.refresh_all_repositories(None, None).await.unwrap();
+        assert_eq!(res_missing.removed_missing, 1);
+        assert!(db.get_repository_summary(&id_b).is_err());
+        assert_eq!(db.list_repositories(&RepoListQuery::default()).unwrap().len(), 1);
     }
 }

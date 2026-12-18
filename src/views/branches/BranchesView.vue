@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   ArrowUp,
   Copy,
+  Download,
   FileCode2,
   GitBranch,
   GitCompare,
@@ -238,11 +239,20 @@ async function loadGraph(reset = true) {
   }
 }
 
-async function refreshActiveRepoData() {
+async function refreshActiveRepoData(forceRescan = false) {
+  if (forceRescan && selectedRepoId.value) {
+    await repositoriesApi.refreshRepository(selectedRepoId.value).catch(() => {});
+  }
   await Promise.all([loadRepoMetadata(), loadGraph(true)]);
   if (activeSubView.value === "compare" && baseRef.value && targetRef.value) {
     await runBranchCompare();
   }
+}
+
+async function fetchActiveRepo() {
+  if (!selectedRepoId.value) return;
+  await repoStore.fetchSingleRepo(selectedRepoId.value);
+  await refreshActiveRepoData(false);
 }
 
 function extractFilesFromDiff(diffText: string): string[] {
@@ -516,6 +526,9 @@ onMounted(async () => {
     await repoStore.loadRepositories();
   }
   pickInitialRepo();
+  if (repoStore.selectedRepoId) {
+    void repoStore.closeRepoDetail();
+  }
   branchStore.loadBranches();
 });
 
@@ -575,15 +588,28 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <button
-        type="button"
-        class="gp-pressable inline-flex h-7 items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
-        :disabled="loadingGraph"
-        @click="refreshActiveRepoData()"
-      >
-        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loadingGraph }" />
-        刷新
-      </button>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="gp-pressable inline-flex h-7 items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+          :disabled="repoStore.fetchingRemote || !selectedRepoId"
+          title="执行 git fetch 拉取远端分支与团队最新提交"
+          @click="fetchActiveRepo()"
+        >
+          <RefreshCw v-if="repoStore.fetchingRemote" class="h-3.5 w-3.5 animate-spin" />
+          <Download v-else class="h-3.5 w-3.5" />
+          {{ repoStore.fetchingRemote ? "同步中..." : "同步远端" }}
+        </button>
+        <button
+          type="button"
+          class="gp-pressable inline-flex h-7 items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+          :disabled="loadingGraph"
+          @click="refreshActiveRepoData(true)"
+        >
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loadingGraph }" />
+          刷新
+        </button>
+      </div>
     </div>
 
     <!-- SUBVIEW 1: IDEA-Style Branch Topology & Linked Commit Diff -->

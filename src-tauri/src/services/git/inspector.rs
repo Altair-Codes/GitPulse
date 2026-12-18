@@ -38,7 +38,7 @@ fn resolve_git_path(base: &Path, raw: &str) -> PathBuf {
     }
 }
 
-fn file_mtime_rfc3339(path: &Path) -> Option<String> {
+pub(crate) fn file_mtime_rfc3339(path: &Path) -> Option<String> {
     let meta = std::fs::metadata(path).ok()?;
     let modified = meta.modified().ok()?;
     let dt: DateTime<Utc> = modified.into();
@@ -169,6 +169,7 @@ pub async fn inspect_repository_with_options(
         &root_path,
         &[
             "log",
+            "--exclude=refs/gitpulse/*",
             "--all",
             "-n",
             "40",

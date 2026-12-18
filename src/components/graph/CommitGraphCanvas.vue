@@ -28,8 +28,6 @@ const LANE_COLORS = [
 ];
 
 const ROW_H = 32;
-const LANE_W = 16;
-const PAD_X = 12;
 
 interface SegPath {
   d: string;
@@ -43,20 +41,25 @@ interface LayoutRow {
   isHead: boolean;
   topSegs: SegPath[];
   botSegs: SegPath[];
-  maxCols: number;
 }
 
-function laneX(col: number): number {
-  return PAD_X + col * LANE_W;
+interface Pass1Row {
+  node: CommitGraphNode;
+  col: number;
+  color: string;
+  isHead: boolean;
+  passThroughCols: number[];
+  topEdges: { fromCol: number; toCol: number; color: string }[];
+  botEdges: { fromCol: number; toCol: number; color: string }[];
 }
 
 function laneColor(col: number): string {
   return LANE_COLORS[col % LANE_COLORS.length];
 }
 
-const layoutRows = computed<LayoutRow[]>(() => {
+const graphLayout = computed(() => {
   const active: (string | null)[] = [];
-  const rows: LayoutRow[] = [];
+  const pass1: Pass1Row[] = [];
   let globalMaxCols = 1;
 
   for (const node of props.nodes) {
@@ -80,90 +83,49 @@ const layoutRows = computed<LayoutRow[]>(() => {
       }
     }
 
-    const topSegs: SegPath[] = [];
-    const midY = ROW_H / 2;
+    const passThroughCols: number[] = [];
+    const topEdges: { fromCol: number; toCol: number; color: string }[] = [];
 
-    // Draw top half segments (y: 0 -> midY) for all currently active lanes
     for (let i = 0; i < active.length; i++) {
       const expected = active[i];
       if (!expected) continue;
-      const x = laneX(i);
       if (expected === node.hash) {
-        if (i === col) {
-          topSegs.push({ d: `M ${x} 0 L ${x} ${midY}`, color: laneColor(i) });
-        } else {
-          const tx = laneX(col);
-          topSegs.push({
-            d: `M ${x} 0 C ${x} ${midY * 0.65}, ${tx} ${midY * 0.35}, ${tx} ${midY}`,
-            color: laneColor(i),
-          });
-        }
+        topEdges.push({ fromCol: i, toCol: col, color: laneColor(i) });
       } else {
-        // Pass-through lane
-        topSegs.push({ d: `M ${x} 0 L ${x} ${midY}`, color: laneColor(i) });
+        passThroughCols.push(i);
       }
     }
 
-    // Clear all lanes that converged into this node
     for (const idx of incomingIndices) {
       active[idx] = null;
     }
 
-    // Assign parents for bottom half (y: midY -> ROW_H)
-    const botSegs: SegPath[] = [];
     const parentCols: number[] = [];
-
-    // First draw pass-through bottom halves for lanes untouched by this commit
-    for (let i = 0; i < active.length; i++) {
-      if (active[i] !== null) {
-        const x = laneX(i);
-        botSegs.push({ d: `M ${x} ${midY} L ${x} ${ROW_H}`, color: laneColor(i) });
-      }
-    }
-
     node.parents.forEach((pHash, pIdx) => {
-      if (pIdx === 0) {
-        // Primary parent continues straight on the node's own lane unless already active elsewhere
-        const existingIdx = active.indexOf(pHash);
-        if (existingIdx !== -1) {
-          parentCols.push(existingIdx);
-        } else {
-          active[col] = pHash;
-          parentCols.push(col);
-        }
+      const existingIdx = active.indexOf(pHash);
+      if (existingIdx !== -1) {
+        parentCols.push(existingIdx);
+      } else if (pIdx === 0) {
+        active[col] = pHash;
+        parentCols.push(col);
       } else {
-        // Merge parent
-        const existingIdx = active.indexOf(pHash);
-        if (existingIdx !== -1) {
-          parentCols.push(existingIdx);
+        let free = active.indexOf(null);
+        if (free === -1) {
+          free = active.length;
+          active.push(pHash);
         } else {
-          let free = active.indexOf(null);
-          if (free === -1) {
-            free = active.length;
-            active.push(pHash);
-          } else {
-            active[free] = pHash;
-          }
-          parentCols.push(free);
+          active[free] = pHash;
         }
+        parentCols.push(free);
       }
     });
 
-    // Draw outgoing curves/lines from (col, midY) to each parent lane at y=ROW_H
-    const sx = laneX(col);
-    for (const pCol of parentCols) {
-      const tx = laneX(pCol);
-      if (pCol === col) {
-        botSegs.push({ d: `M ${sx} ${midY} L ${sx} ${ROW_H}`, color: laneColor(col) });
-      } else {
-        botSegs.push({
-          d: `M ${sx} ${midY} C ${sx} ${midY + 10}, ${tx} ${midY + 6}, ${tx} ${ROW_H}`,
-          color: laneColor(pCol),
-        });
-      }
-    }
+    const botEdges = parentCols.map((pCol) => ({
+      fromCol: col,
+      toCol: pCol,
+      color: pCol === col ? laneColor(col) : laneColor(pCol),
+    }));
 
-    // Trim trailing null lanes
     while (active.length > 0 && active[active.length - 1] === null) {
       active.pop();
     }
@@ -175,34 +137,95 @@ const layoutRows = computed<LayoutRow[]>(() => {
       (props.headOid !== null && node.hash === props.headOid) ||
       node.refs.some((r) => r.isCurrent);
 
-    rows.push({
+    pass1.push({
       node,
       col,
       color: laneColor(col),
       isHead,
-      topSegs,
-      botSegs,
-      maxCols: rowCols,
+      passThroughCols,
+      topEdges,
+      botEdges,
     });
   }
 
-  const finalWidthCols = Math.min(globalMaxCols, 10);
-  for (const r of rows) {
-    r.maxCols = finalWidthCols;
-  }
-  return rows;
+  const cols = Math.max(1, globalMaxCols);
+  const laneW = cols <= 8 ? 16 : cols <= 14 ? 12 : 9;
+  const padX = cols <= 8 ? 12 : cols <= 14 ? 10 : 8;
+  const svgWidth = Math.max(34, padX * 2 + Math.max(0, cols - 1) * laneW + 4);
+  const strokeWidth = cols > 12 ? 1.5 : 1.75;
+  const nodeRadius = cols > 12 ? 3.2 : 3.8;
+  const mergeRadius = cols > 12 ? 3.8 : 4.5;
+  const headRadius = cols > 12 ? 4.8 : 5.5;
+  const lx = (c: number) => padX + c * laneW;
+  const midY = ROW_H / 2;
+
+  const rows: LayoutRow[] = pass1.map((r) => {
+    const topSegs: SegPath[] = [];
+    const botSegs: SegPath[] = [];
+
+    for (const c of r.passThroughCols) {
+      const x = lx(c);
+      topSegs.push({ d: `M ${x} 0 L ${x} ${midY}`, color: laneColor(c) });
+      botSegs.push({ d: `M ${x} ${midY} L ${x} ${ROW_H}`, color: laneColor(c) });
+    }
+
+    for (const edge of r.topEdges) {
+      const x1 = lx(edge.fromCol);
+      const x2 = lx(edge.toCol);
+      if (edge.fromCol === edge.toCol) {
+        topSegs.push({ d: `M ${x1} 0 L ${x1} ${midY}`, color: edge.color });
+      } else {
+        topSegs.push({
+          d: `M ${x1} 0 C ${x1} ${midY * 0.65}, ${x2} ${midY * 0.35}, ${x2} ${midY}`,
+          color: edge.color,
+        });
+      }
+    }
+
+    for (const edge of r.botEdges) {
+      const x1 = lx(edge.fromCol);
+      const x2 = lx(edge.toCol);
+      if (edge.fromCol === edge.toCol) {
+        botSegs.push({ d: `M ${x1} ${midY} L ${x1} ${ROW_H}`, color: edge.color });
+      } else {
+        botSegs.push({
+          d: `M ${x1} ${midY} C ${x1} ${midY + 10}, ${x2} ${midY + 6}, ${x2} ${ROW_H}`,
+          color: edge.color,
+        });
+      }
+    }
+
+    return {
+      node: r.node,
+      col: r.col,
+      color: r.color,
+      isHead: r.isHead,
+      topSegs,
+      botSegs,
+    };
+  });
+
+  return {
+    rows,
+    svgWidth,
+    laneW,
+    padX,
+    strokeWidth,
+    nodeRadius,
+    mergeRadius,
+    headRadius,
+  };
 });
 
-const svgWidth = computed(() => {
-  const cols = layoutRows.value[0]?.maxCols ?? 1;
-  return Math.max(34, PAD_X * 2 + Math.max(0, cols - 1) * LANE_W + 8);
-});
+function laneX(col: number): number {
+  return graphLayout.value.padX + col * graphLayout.value.laneW;
+}
 </script>
 
 <template>
   <div class="w-full select-none">
     <div
-      v-for="row in layoutRows"
+      v-for="row in graphLayout.rows"
       :key="row.node.hash"
       role="button"
       tabindex="0"
@@ -218,10 +241,10 @@ const svgWidth = computed(() => {
     >
       <!-- Left SVG Swimlane Segment -->
       <svg
-        class="shrink-0 overflow-visible"
-        :width="svgWidth"
+        class="shrink-0 overflow-hidden"
+        :width="graphLayout.svgWidth"
         :height="ROW_H"
-        :viewBox="`0 0 ${svgWidth} ${ROW_H}`"
+        :viewBox="`0 0 ${graphLayout.svgWidth} ${ROW_H}`"
       >
         <path
           v-for="(seg, idx) in row.topSegs"
@@ -229,7 +252,7 @@ const svgWidth = computed(() => {
           :d="seg.d"
           fill="none"
           :stroke="seg.color"
-          stroke-width="1.75"
+          :stroke-width="graphLayout.strokeWidth"
           stroke-linecap="round"
         />
         <path
@@ -238,7 +261,7 @@ const svgWidth = computed(() => {
           :d="seg.d"
           fill="none"
           :stroke="seg.color"
-          stroke-width="1.75"
+          :stroke-width="graphLayout.strokeWidth"
           stroke-linecap="round"
         />
         <!-- HEAD Double-Ring Node (IDEA style) -->
@@ -246,7 +269,7 @@ const svgWidth = computed(() => {
           <circle
             :cx="laneX(row.col)"
             :cy="ROW_H / 2"
-            r="5.5"
+            :r="graphLayout.headRadius"
             fill="var(--surface-card)"
             :stroke="row.color"
             stroke-width="2"
@@ -258,7 +281,7 @@ const svgWidth = computed(() => {
           <circle
             :cx="laneX(row.col)"
             :cy="ROW_H / 2"
-            r="4.5"
+            :r="graphLayout.mergeRadius"
             :fill="row.color"
             stroke="var(--surface-card)"
             stroke-width="1.4"
@@ -270,7 +293,7 @@ const svgWidth = computed(() => {
           v-else
           :cx="laneX(row.col)"
           :cy="ROW_H / 2"
-          r="3.8"
+          :r="graphLayout.nodeRadius"
           :fill="row.color"
           stroke="var(--surface-card)"
           stroke-width="1.2"

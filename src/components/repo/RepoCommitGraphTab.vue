@@ -21,10 +21,11 @@ import UnifiedSplitDiffViewer from "@/components/diff/UnifiedSplitDiffViewer.vue
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
 import { pushToast } from "@/composables/useToast";
-import type { CommitGraphNode, CommitRefBadge } from "@/types/ipc";
+import type { BranchItem, CommitGraphNode, CommitRefBadge } from "@/types/ipc";
 
 const props = defineProps<{
   repositoryId: string;
+  branches?: BranchItem[];
   writeBusy?: boolean;
   compact?: boolean;
   refreshKey?: string | null;
@@ -39,16 +40,18 @@ const emit = defineEmits<{
 
 const router = useRouter();
 
-const LANE_COLORS = ["#c6c94f", "#4c9aff", "#34d399", "#a78bfa", "#f59e0b", "#f87171"];
-const ROW_H = 34;
-const LANE_W = 14;
-const PAD_X = 10;
+const LANE_COLORS = ["#c6c94f", "#4c9aff", "#34d399", "#a78bfa", "#f59e0b", "#f87171", "#38bdf8", "#ec4899"];
+const ROW_H_SINGLE = 34;
+const ROW_H_WITH_REFS = 52;
+const NODE_Y_SINGLE = 17;
+const NODE_Y_WITH_REFS = 16;
 
 const loading = ref(false);
 const nodes = ref<CommitGraphNode[]>([]);
 const headOid = ref<string | null>(null);
 const hasMore = ref(false);
 const expandedHash = ref<string | null>(null);
+const branchFilter = ref<string>("all");
 
 // Expanded commit detail diff/files
 const loadingDiff = ref(false);
@@ -71,22 +74,32 @@ interface CompactRow {
   col: number;
   color: string;
   isHead: boolean;
+  rowH: number;
+  nodeY: number;
+  fullSegs: SegPath[];
   topSegs: SegPath[];
   botSegs: SegPath[];
-  maxCols: number;
 }
 
-function laneX(col: number): number {
-  return PAD_X + col * LANE_W;
+interface Pass1Row {
+  node: CommitGraphNode;
+  col: number;
+  color: string;
+  isHead: boolean;
+  rowH: number;
+  nodeY: number;
+  passThroughCols: number[];
+  topEdges: { fromCol: number; toCol: number; color: string }[];
+  botEdges: { fromCol: number; toCol: number; color: string }[];
 }
 
 function laneColor(col: number): string {
   return LANE_COLORS[col % LANE_COLORS.length];
 }
 
-const layoutRows = computed<CompactRow[]>(() => {
+const graphLayout = computed(() => {
   const active: (string | null)[] = [];
-  const rows: CompactRow[] = [];
+  const pass1: Pass1Row[] = [];
   let maxCols = 1;
 
   for (const node of nodes.value) {
@@ -107,38 +120,24 @@ const layoutRows = computed<CompactRow[]>(() => {
       }
     }
 
-    const topSegs: SegPath[] = [];
-    const midY = ROW_H / 2;
+    const rowH = node.refs.length > 0 ? ROW_H_WITH_REFS : ROW_H_SINGLE;
+    const nodeY = node.refs.length > 0 ? NODE_Y_WITH_REFS : NODE_Y_SINGLE;
+    const passThroughCols: number[] = [];
+    const topEdges: { fromCol: number; toCol: number; color: string }[] = [];
+
     for (let i = 0; i < active.length; i++) {
       const expected = active[i];
       if (!expected) continue;
-      const x = laneX(i);
       if (expected === node.hash) {
-        if (i === col) {
-          topSegs.push({ d: `M ${x} 0 L ${x} ${midY}`, color: laneColor(i) });
-        } else {
-          const tx = laneX(col);
-          topSegs.push({
-            d: `M ${x} 0 C ${x} ${midY * 0.65}, ${tx} ${midY * 0.35}, ${tx} ${midY}`,
-            color: laneColor(i),
-          });
-        }
+        topEdges.push({ fromCol: i, toCol: col, color: laneColor(i) });
       } else {
-        topSegs.push({ d: `M ${x} 0 L ${x} ${midY}`, color: laneColor(i) });
+        passThroughCols.push(i);
       }
     }
 
     for (const idx of incoming) active[idx] = null;
 
-    const botSegs: SegPath[] = [];
     const parentCols: number[] = [];
-    for (let i = 0; i < active.length; i++) {
-      if (active[i] !== null) {
-        const x = laneX(i);
-        botSegs.push({ d: `M ${x} ${midY} L ${x} ${ROW_H}`, color: laneColor(i) });
-      }
-    }
-
     node.parents.forEach((pHash, pIdx) => {
       const existing = active.indexOf(pHash);
       if (pIdx === 0) {
@@ -161,18 +160,11 @@ const layoutRows = computed<CompactRow[]>(() => {
       }
     });
 
-    const sx = laneX(col);
-    for (const pCol of parentCols) {
-      const tx = laneX(pCol);
-      if (pCol === col) {
-        botSegs.push({ d: `M ${sx} ${midY} L ${sx} ${ROW_H}`, color: laneColor(col) });
-      } else {
-        botSegs.push({
-          d: `M ${sx} ${midY} C ${sx} ${midY + 10}, ${tx} ${midY + 6}, ${tx} ${ROW_H}`,
-          color: laneColor(pCol),
-        });
-      }
-    }
+    const botEdges = parentCols.map((pCol) => ({
+      fromCol: col,
+      toCol: pCol,
+      color: pCol === col ? laneColor(col) : laneColor(pCol),
+    }));
 
     while (active.length > 0 && active[active.length - 1] === null) active.pop();
     maxCols = Math.max(maxCols, col + 1, active.length, ...parentCols.map((c) => c + 1));
@@ -181,26 +173,88 @@ const layoutRows = computed<CompactRow[]>(() => {
       (headOid.value !== null && node.hash === headOid.value) ||
       node.refs.some((r) => r.isCurrent);
 
-    rows.push({
+    pass1.push({
       node,
       col,
       color: laneColor(col),
       isHead,
-      topSegs,
-      botSegs,
-      maxCols,
+      rowH,
+      nodeY,
+      passThroughCols,
+      topEdges,
+      botEdges,
     });
   }
 
-  const finalCols = Math.min(maxCols, 6);
-  for (const r of rows) r.maxCols = finalCols;
-  return rows;
+  const cols = Math.max(1, maxCols);
+  const laneW = cols <= 5 ? 13 : cols <= 8 ? 10 : cols <= 12 ? 8 : 7;
+  const padX = cols <= 5 ? 9 : cols <= 8 ? 8 : cols <= 12 ? 7 : 6;
+  const svgWidth = Math.max(24, padX * 2 + Math.max(0, cols - 1) * laneW + 2);
+  const strokeWidth = cols > 8 ? 1.5 : 1.75;
+  const nodeRadius = cols > 8 ? 3 : 3.4;
+  const mergeRadius = cols > 8 ? 3.5 : 4;
+  const headRadius = cols > 8 ? 4.2 : 4.8;
+  const lx = (c: number) => padX + c * laneW;
+
+  const rows: CompactRow[] = pass1.map((r) => {
+    const fullSegs: SegPath[] = r.passThroughCols.map((c) => {
+      const x = lx(c);
+      return { d: `M ${x} 0 L ${x} ${r.rowH}`, color: laneColor(c) };
+    });
+
+    const topSegs: SegPath[] = r.topEdges.map((edge) => {
+      const x1 = lx(edge.fromCol);
+      const x2 = lx(edge.toCol);
+      if (edge.fromCol === edge.toCol) {
+        return { d: `M ${x1} 0 L ${x1} ${r.nodeY}`, color: edge.color };
+      }
+      return {
+        d: `M ${x1} 0 C ${x1} ${r.nodeY * 0.65}, ${x2} ${r.nodeY * 0.35}, ${x2} ${r.nodeY}`,
+        color: edge.color,
+      };
+    });
+
+    const botSegs: SegPath[] = r.botEdges.map((edge) => {
+      const x1 = lx(edge.fromCol);
+      const x2 = lx(edge.toCol);
+      if (edge.fromCol === edge.toCol) {
+        return { d: `M ${x1} ${r.nodeY} L ${x1} ${r.rowH}`, color: edge.color };
+      }
+      const span = r.rowH - r.nodeY;
+      return {
+        d: `M ${x1} ${r.nodeY} C ${x1} ${r.nodeY + span * 0.55}, ${x2} ${r.nodeY + span * 0.35}, ${x2} ${r.rowH}`,
+        color: edge.color,
+      };
+    });
+
+    return {
+      node: r.node,
+      col: r.col,
+      color: r.color,
+      isHead: r.isHead,
+      rowH: r.rowH,
+      nodeY: r.nodeY,
+      fullSegs,
+      topSegs,
+      botSegs,
+    };
+  });
+
+  return {
+    rows,
+    svgWidth,
+    laneW,
+    padX,
+    strokeWidth,
+    nodeRadius,
+    mergeRadius,
+    headRadius,
+  };
 });
 
-const svgWidth = computed(() => {
-  const cols = layoutRows.value[0]?.maxCols ?? 1;
-  return Math.max(26, PAD_X * 2 + Math.max(0, cols - 1) * LANE_W + 6);
-});
+function laneX(col: number): number {
+  return graphLayout.value.padX + col * graphLayout.value.laneW;
+}
 
 function parseDiffFilesStats(diffText: string): { path: string; adds: number; dels: number }[] {
   const files: { path: string; adds: number; dels: number }[] = [];
@@ -225,6 +279,7 @@ async function loadGraph(reset = true) {
     const offset = reset ? 0 : nodes.value.length;
     const page = await visualGitApi.getCommitGraph({
       repositoryId: props.repositoryId,
+      branchFilter: branchFilter.value === "all" ? null : branchFilter.value,
       limit: 35,
       offset,
     });
@@ -318,6 +373,7 @@ watch(
   () => props.repositoryId,
   () => {
     expandedHash.value = null;
+    branchFilter.value = "all";
     loadGraph(true);
   }
 );
@@ -335,12 +391,26 @@ onMounted(() => loadGraph(true));
 </script>
 
 <template>
-  <div class="space-y-2">
+  <div class="@container space-y-2">
     <!-- Top Mini Bar -->
-    <div class="flex items-center justify-between gap-2">
-      <span class="text-[11px] text-[var(--text-muted)]">
-        点击任意提交可展开分支脉络、变更文件与操作栏
-      </span>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex min-w-0 items-center gap-1.5">
+        <select
+          v-if="branches && branches.length > 0"
+          v-model="branchFilter"
+          class="gp-select h-6 max-w-[165px] text-[11px]"
+          title="按分支筛选提交记录（默认包含本地与远端跟踪分支）"
+          @change="loadGraph(true)"
+        >
+          <option value="all">全部分支</option>
+          <option v-for="b in branches" :key="b.id" :value="b.name">
+            {{ b.isRemote ? `[远端] ${b.name}` : b.name }}
+          </option>
+        </select>
+        <span v-else class="truncate text-[11px] text-[var(--text-muted)]">
+          点击任意提交可展开分支脉络、变更文件与操作栏
+        </span>
+      </div>
       <div class="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
@@ -362,7 +432,7 @@ onMounted(() => loadGraph(true));
 
     <!-- Compact DAG Commit Stream -->
     <div
-      v-if="!loading && layoutRows.length === 0"
+      v-if="!loading && graphLayout.rows.length === 0"
       class="rounded-[var(--radius-item)] border border-dashed border-[var(--border-subtle)] py-8 text-center text-[12px] text-[var(--text-muted)]"
     >
       暂无提交记录
@@ -373,7 +443,7 @@ onMounted(() => loadGraph(true));
       class="overflow-hidden rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)]"
     >
       <div
-        v-for="row in layoutRows"
+        v-for="row in graphLayout.rows"
         :key="row.node.hash"
         class="border-b border-[var(--border-subtle)]/45 last:border-b-0"
       >
@@ -381,7 +451,8 @@ onMounted(() => loadGraph(true));
         <div
           role="button"
           tabindex="0"
-          class="flex min-h-[34px] cursor-pointer items-center gap-1.5 pr-2.5 transition-colors"
+          class="flex cursor-pointer items-stretch gap-1.5 pr-2.5 transition-colors"
+          :style="{ height: `${row.rowH}px` }"
           :class="
             expandedHash === row.node.hash
               ? 'bg-[var(--accent-cobalt-bg)]/45'
@@ -392,18 +463,27 @@ onMounted(() => loadGraph(true));
         >
           <!-- Mini SVG DAG Track -->
           <svg
-            class="shrink-0 overflow-visible"
-            :width="svgWidth"
-            :height="ROW_H"
-            :viewBox="`0 0 ${svgWidth} ${ROW_H}`"
+            class="block shrink-0 overflow-hidden"
+            :width="graphLayout.svgWidth"
+            :height="row.rowH"
+            :viewBox="`0 0 ${graphLayout.svgWidth} ${row.rowH}`"
           >
+            <path
+              v-for="(seg, idx) in row.fullSegs"
+              :key="`f-${idx}`"
+              :d="seg.d"
+              fill="none"
+              :stroke="seg.color"
+              :stroke-width="graphLayout.strokeWidth"
+              stroke-linecap="round"
+            />
             <path
               v-for="(seg, idx) in row.topSegs"
               :key="`t-${idx}`"
               :d="seg.d"
               fill="none"
               :stroke="seg.color"
-              stroke-width="1.65"
+              :stroke-width="graphLayout.strokeWidth"
               stroke-linecap="round"
             />
             <path
@@ -412,51 +492,57 @@ onMounted(() => loadGraph(true));
               :d="seg.d"
               fill="none"
               :stroke="seg.color"
-              stroke-width="1.65"
+              :stroke-width="graphLayout.strokeWidth"
               stroke-linecap="round"
             />
             <g v-if="row.isHead">
               <circle
                 :cx="laneX(row.col)"
-                :cy="ROW_H / 2"
-                r="4.8"
+                :cy="row.nodeY"
+                :r="graphLayout.headRadius"
                 fill="var(--surface-card)"
                 :stroke="row.color"
                 stroke-width="1.8"
               />
-              <circle :cx="laneX(row.col)" :cy="ROW_H / 2" r="2" :fill="row.color" />
+              <circle :cx="laneX(row.col)" :cy="row.nodeY" r="1.9" :fill="row.color" />
             </g>
             <g v-else-if="row.node.isMerge">
               <circle
                 :cx="laneX(row.col)"
-                :cy="ROW_H / 2"
-                r="4"
+                :cy="row.nodeY"
+                :r="graphLayout.mergeRadius"
                 :fill="row.color"
                 stroke="var(--surface-card)"
                 stroke-width="1.2"
               />
-              <circle :cx="laneX(row.col)" :cy="ROW_H / 2" r="1.4" fill="var(--surface-card)" />
+              <circle :cx="laneX(row.col)" :cy="row.nodeY" r="1.4" fill="var(--surface-card)" />
             </g>
             <circle
               v-else
               :cx="laneX(row.col)"
-              :cy="ROW_H / 2"
-              r="3.4"
+              :cy="row.nodeY"
+              :r="graphLayout.nodeRadius"
               :fill="row.color"
               stroke="var(--surface-card)"
               stroke-width="1.1"
             />
           </svg>
 
-          <!-- Subject + Compact Refs -->
-          <div class="min-w-0 flex-1 py-1">
-            <div class="flex min-w-0 items-center gap-1.5">
+          <!-- Subject + Author + Compact Refs -->
+          <div class="flex min-w-0 flex-1 flex-col justify-center overflow-hidden">
+            <div class="flex h-[20px] min-w-0 items-center gap-1.5">
               <div
                 class="flex min-w-0 flex-1 items-center text-[12px] text-[var(--text-primary)]"
                 :class="row.isHead ? 'font-semibold' : 'font-normal'"
               >
                 <CommitMessageText :subject="row.node.subject" class="min-w-0 flex-1" />
               </div>
+              <span
+                class="hidden max-w-[68px] shrink-0 truncate text-[10.5px] text-[var(--text-secondary)] @min-[300px]:inline"
+                :title="row.node.authorName"
+              >
+                {{ row.node.authorName }}
+              </span>
               <span class="shrink-0 font-mono tabular-nums text-[10.5px] text-[var(--text-muted)]">
                 {{ formatRelativeTime(row.node.committedAt) }}
               </span>
@@ -466,9 +552,9 @@ onMounted(() => loadGraph(true));
               />
               <ChevronRight v-else class="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             </div>
-            <!-- Branch / Tag Badges row when refs exist (e.g. origin & develop_sq | origin & master_sq) -->
-            <div v-if="row.node.refs.length > 0" class="mt-1 flex flex-wrap items-center gap-1">
-              <IdeaRefPillGroup :refs="row.node.refs" compact />
+            <!-- Branch / Tag Badges row when refs exist (strict single line so SVG height stays 52px) -->
+            <div v-if="row.node.refs.length > 0" class="mt-0.5 flex h-[20px] min-w-0 items-center overflow-hidden">
+              <IdeaRefPillGroup :refs="row.node.refs" compact fit />
             </div>
           </div>
         </div>

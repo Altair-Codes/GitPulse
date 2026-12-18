@@ -16,6 +16,50 @@ fn validate_safe_ref_arg(ref_name: &str) -> AppResult<&str> {
     Ok(trimmed)
 }
 
+async fn resolve_tracking_remote_ref(root: &Path, local_branch: &str) -> Option<String> {
+    let local_ref = format!("refs/heads/{local_branch}");
+    let is_local = run_git_raw(root, &["rev-parse", "--verify", "--quiet", &local_ref], 5)
+        .await
+        .ok()
+        .is_some_and(|o| o.status_code == 0);
+    if !is_local {
+        return None;
+    }
+
+    let upstream_arg = format!("{local_branch}@{{upstream}}");
+    if let Ok(out) = run_git_raw(
+        root,
+        &[
+            "rev-parse",
+            "--abbrev-ref",
+            "--symbolic-full-name",
+            &upstream_arg,
+        ],
+        5,
+    )
+    .await
+    {
+        if out.status_code == 0 {
+            let up = out.stdout_lossy().trim().to_string();
+            if !up.is_empty() && up != local_branch {
+                return Some(up);
+            }
+        }
+    }
+
+    let fallback_remote = format!("origin/{local_branch}");
+    let fallback_ref = format!("refs/remotes/{fallback_remote}");
+    let has_fallback = run_git_raw(root, &["rev-parse", "--verify", "--quiet", &fallback_ref], 5)
+        .await
+        .ok()
+        .is_some_and(|o| o.status_code == 0);
+    if has_fallback {
+        Some(fallback_remote)
+    } else {
+        None
+    }
+}
+
 pub fn parse_decorate_refs(raw: &str) -> Vec<CommitRefBadge> {
     let mut badges = Vec::new();
     for token in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
@@ -145,7 +189,7 @@ pub async fn load_commit_graph(
 
     let mut args: Vec<String> = vec![
         "log".into(),
-        "--topo-order".into(),
+        "--date-order".into(),
         "--decorate=full".into(),
         "--parents".into(),
         format!("--max-count={fetch_count}"),
@@ -162,6 +206,13 @@ pub async fn load_commit_graph(
     if let Some(br) = branch_filter.map(str::trim).filter(|s| !s.is_empty() && *s != "all") {
         let safe = validate_safe_ref_arg(br)?;
         args.push(safe.to_string());
+        if !only_local {
+            if let Some(tracking_ref) = resolve_tracking_remote_ref(root, safe).await {
+                if let Ok(safe_remote) = validate_safe_ref_arg(&tracking_ref) {
+                    args.push(safe_remote.to_string());
+                }
+            }
+        }
     } else if only_local {
         args.push("--branches".into());
         args.push("--tags".into());
@@ -317,4 +368,141 @@ pub async fn compare_branches(
         commits,
         files,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+    use tempfile::TempDir;
+
+    fn run_git_sync(dir: &Path, args: &[&str], author_name: &str, author_email: &str) {
+        let out = Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", author_name)
+            .env("GIT_AUTHOR_EMAIL", author_email)
+            .env("GIT_COMMITTER_NAME", author_name)
+            .env("GIT_COMMITTER_EMAIL", author_email)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {:?} failed: {}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    #[tokio::test]
+    async fn commit_graph_includes_remote_teammate_commits_on_branch_filter_and_date_order() {
+        let tmp = TempDir::new().unwrap();
+        let origin_bare = tmp.path().join("origin.git");
+        let local_repo = tmp.path().join("local");
+        let teammate_repo = tmp.path().join("teammate");
+
+        std::fs::create_dir_all(&origin_bare).unwrap();
+        run_git_sync(&origin_bare, &["init", "--bare", "-b", "develop_sq"], "Init", "init@example.com");
+
+        run_git_sync(
+            tmp.path(),
+            &[
+                "clone",
+                "-c",
+                "core.autocrlf=false",
+                origin_bare.to_str().unwrap(),
+                local_repo.to_str().unwrap(),
+            ],
+            "Me",
+            "me@example.com",
+        );
+        run_git_sync(&local_repo, &["checkout", "-B", "develop_sq"], "Me", "me@example.com");
+        std::fs::write(local_repo.join("base.txt"), "base\n").unwrap();
+        run_git_sync(&local_repo, &["add", "base.txt"], "Me", "me@example.com");
+        run_git_sync(&local_repo, &["commit", "-m", "chore: base commit"], "Me", "me@example.com");
+        run_git_sync(&local_repo, &["push", "-u", "origin", "develop_sq"], "Me", "me@example.com");
+
+        run_git_sync(
+            tmp.path(),
+            &[
+                "clone",
+                "-c",
+                "core.autocrlf=false",
+                origin_bare.to_str().unwrap(),
+                teammate_repo.to_str().unwrap(),
+            ],
+            "Teammate",
+            "teammate@example.com",
+        );
+        run_git_sync(&teammate_repo, &["checkout", "develop_sq"], "Teammate", "teammate@example.com");
+        std::fs::write(teammate_repo.join("team.txt"), "from teammate\n").unwrap();
+        run_git_sync(&teammate_repo, &["add", "team.txt"], "Teammate", "teammate@example.com");
+        run_git_sync(
+            &teammate_repo,
+            &["commit", "-m", "feat: teammate remote commit"],
+            "Teammate",
+            "teammate@example.com",
+        );
+        run_git_sync(&teammate_repo, &["push", "origin", "develop_sq"], "Teammate", "teammate@example.com");
+
+        // Local unpushed commit + fetch origin
+        std::fs::write(local_repo.join("mine.txt"), "from me\n").unwrap();
+        run_git_sync(&local_repo, &["add", "mine.txt"], "Me", "me@example.com");
+        run_git_sync(
+            &local_repo,
+            &["commit", "-m", "feat: my local commit"],
+            "Me",
+            "me@example.com",
+        );
+        run_git_sync(&local_repo, &["fetch", "origin"], "Me", "me@example.com");
+
+        // 1. All branches include both my local commit and teammate's fetched remote commit
+        let all_page = load_commit_graph(&local_repo, "r1", "demo", None, false, None, 50, 0)
+            .await
+            .unwrap();
+        let all_subjects: Vec<&str> = all_page.nodes.iter().map(|n| n.subject.as_str()).collect();
+        assert!(all_subjects.contains(&"feat: my local commit"));
+        assert!(all_subjects.contains(&"feat: teammate remote commit"));
+
+        // 2. Filtering by local branch name (only_local=false) also includes upstream origin/develop_sq teammate commits
+        let branch_page =
+            load_commit_graph(&local_repo, "r1", "demo", Some("develop_sq"), false, None, 50, 0)
+                .await
+                .unwrap();
+        let branch_subjects: Vec<&str> =
+            branch_page.nodes.iter().map(|n| n.subject.as_str()).collect();
+        assert!(branch_subjects.contains(&"feat: my local commit"));
+        assert!(branch_subjects.contains(&"feat: teammate remote commit"));
+
+        // 3. Filtering by local branch name with only_local=true excludes unmerged remote teammate commits
+        let local_only_page =
+            load_commit_graph(&local_repo, "r1", "demo", Some("develop_sq"), true, None, 50, 0)
+                .await
+                .unwrap();
+        let local_subjects: Vec<&str> = local_only_page
+            .nodes
+            .iter()
+            .map(|n| n.subject.as_str())
+            .collect();
+        assert!(local_subjects.contains(&"feat: my local commit"));
+        assert!(!local_subjects.contains(&"feat: teammate remote commit"));
+
+        // 4. Filtering explicitly by remote branch shows teammate remote commits
+        let remote_page = load_commit_graph(
+            &local_repo,
+            "r1",
+            "demo",
+            Some("origin/develop_sq"),
+            false,
+            None,
+            50,
+            0,
+        )
+        .await
+        .unwrap();
+        let remote_subjects: Vec<&str> =
+            remote_page.nodes.iter().map(|n| n.subject.as_str()).collect();
+        assert!(remote_subjects.contains(&"feat: teammate remote commit"));
+        assert!(!remote_subjects.contains(&"feat: my local commit"));
+    }
 }

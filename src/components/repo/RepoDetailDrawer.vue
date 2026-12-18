@@ -44,6 +44,7 @@ import {
   buildCombinedLocalBranchBadges,
 } from "@/utils/branchRefs";
 import { copyTextToClipboard } from "@/utils/clipboard";
+import type { BranchItem } from "@/types/ipc";
 
 const router = useRouter();
 const appStore = useAppStore();
@@ -179,6 +180,23 @@ function openFullPage() {
 const localBranches = computed(
   () => detail.value?.branches.filter((b) => !b.isRemote) ?? []
 );
+
+const remoteBranches = computed(
+  () => detail.value?.branches.filter((b) => b.isRemote) ?? []
+);
+
+const remoteBranchMap = computed(() => {
+  const map = new Map<string, BranchItem>();
+  for (const rb of remoteBranches.value) {
+    map.set(rb.name, rb);
+  }
+  return map;
+});
+
+function getUpstreamRemoteBranch(branch: BranchItem): BranchItem | null {
+  if (!branch.upstream) return null;
+  return remoteBranchMap.value.get(branch.upstream) ?? null;
+}
 
 const combinedBranchRefs = computed(() =>
   buildCombinedLocalBranchBadges(detail.value?.branches ?? [], 6)
@@ -450,7 +468,13 @@ async function handleGroupChange(e: Event) {
         <button
           v-for="tab in [
             { id: 'overview', label: '概览' },
-            { id: 'branches', label: `分支 (${localBranches.length})` },
+            {
+              id: 'branches',
+              label:
+                remoteBranches.length > 0
+                  ? `分支 (${localBranches.length}/${remoteBranches.length})`
+                  : `分支 (${localBranches.length})`,
+            },
             { id: 'commits', label: `提交 (${detail?.recentCommits.length ?? 0})` },
             { id: 'workspace', label: `工作区 (${dirtyFiles.length})` },
             { id: 'worktrees', label: `Worktree (${detail?.worktrees.length ?? 0})` },
@@ -665,6 +689,18 @@ async function handleGroupChange(e: Event) {
                   />
                   <span v-else>暂无提交</span>
                 </div>
+                <div
+                  v-if="b.behind > 0 && getUpstreamRemoteBranch(b)"
+                  class="mt-1 flex min-w-0 items-center gap-1.5 rounded bg-[var(--accent-amber-bg)]/35 px-1.5 py-0.5 text-[10.5px] text-[var(--accent-amber)]"
+                >
+                  <span class="shrink-0 font-mono">远端最新 ({{ getUpstreamRemoteBranch(b)!.name }})：</span>
+                  <span class="shrink-0 tabular-nums">{{ formatRelativeTime(getUpstreamRemoteBranch(b)!.lastCommitAt) }} ·</span>
+                  <CommitMessageText
+                    v-if="getUpstreamRemoteBranch(b)!.lastCommitSubject"
+                    :subject="getUpstreamRemoteBranch(b)!.lastCommitSubject!"
+                    class="min-w-0 flex-1"
+                  />
+                </div>
               </div>
 
               <div class="shrink-0 whitespace-nowrap tabular-nums text-[11px]">
@@ -720,12 +756,40 @@ async function handleGroupChange(e: Event) {
               </button>
             </div>
           </div>
+
+          <div v-if="remoteBranches.length > 0" class="space-y-1.5 pt-2">
+            <div class="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+              <span>远程跟踪分支（含他人推送分支）</span>
+              <span class="font-mono tabular-nums">{{ remoteBranches.length }} 远端</span>
+            </div>
+            <div
+              v-for="rb in remoteBranches"
+              :key="rb.id"
+              class="rounded-[var(--radius-item)] border border-[var(--border-subtle)]/80 bg-[var(--surface-subtle)]/25 px-3 py-2"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <IdeaRefPillGroup :refs="buildBranchRefBadges(rb)" compact />
+                <span class="shrink-0 tabular-nums text-[10.5px] text-[var(--text-muted)]">
+                  {{ formatRelativeTime(rb.lastCommitAt) }}
+                </span>
+              </div>
+              <div class="mt-1 flex min-w-0 text-[11px] text-[var(--text-secondary)]">
+                <CommitMessageText
+                  v-if="rb.lastCommitSubject"
+                  :subject="rb.lastCommitSubject"
+                  class="min-w-0 flex-1"
+                />
+                <span v-else class="text-[var(--text-muted)]">暂无提交</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Tab 3: Commits (Inline IDEA SVG DAG + Expandable Branch & Diff Detail) -->
         <RepoCommitGraphTab
           v-else-if="activeTab === 'commits'"
           :repository-id="summary.id"
+          :branches="detail.branches"
           :write-busy="writeBusy"
           :refresh-key="summary.status.updatedAt"
           compact
