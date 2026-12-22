@@ -180,7 +180,7 @@ onUnmounted(clearCopiedTimer);
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[1200px] space-y-5 p-5">
+    <div class="mx-auto max-w-[1200px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
       <!-- Top Back Bar -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <button
@@ -276,7 +276,7 @@ onUnmounted(clearCopiedTimer);
 
       <template v-else-if="detail && summary">
         <!-- Header Card -->
-        <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+        <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">

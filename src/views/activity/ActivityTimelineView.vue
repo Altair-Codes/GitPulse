@@ -68,7 +68,7 @@ onMounted(() => {
 
 <template>
   <div class="flex min-h-0 flex-1 overflow-hidden">
-    <div class="gp-scroll min-w-0 flex-1 p-5">
+    <div class="gp-scroll min-w-0 flex-1 p-[var(--gp-page-p)]">
       <!-- Top Controls -->
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5">
@@ -204,7 +204,7 @@ onMounted(() => {
       </div>
 
       <!-- Mode: Commits Timeline -->
-      <div v-else class="space-y-5">
+      <div v-else class="space-y-[var(--gp-section-gap)]">
         <EmptyState
           v-if="!timelineStore.loading && timelineStore.commits.length === 0"
           :icon="Activity"

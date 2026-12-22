@@ -258,6 +258,92 @@ function renderIcon(size, { templateMode = false } = {}) {
   return encodePng(size, size, buf);
 }
 
+/**
+ * Render macOS monochrome tray template icon (24x22 pt logical canvas)
+ * Frameless GitPulse pulse + commit node silhouette using analytical SDF + 8x8 SSAA
+ */
+function renderTrayTemplateIcon(scale = 1) {
+  const W = 24;
+  const H = 22;
+  const width = Math.round(W * scale);
+  const height = Math.round(H * scale);
+  const buf = Buffer.alloc(width * height * 4);
+  const aa = 8;
+  const invAa = 1 / (aa * aa);
+
+  const pulsePts = [
+    [6.45, 11.0],
+    [7.8, 11.0],
+    [10.35, 4.35],
+    [13.65, 17.65],
+    [16.2, 11.0],
+    [17.7, 11.0],
+  ];
+
+  const leftNode = { x: 4.4, y: 11.0, rOuter: 2.25, rInner: 0.95 };
+  const rightNode = { x: 19.6, y: 11.0, r: 2.15 };
+  const halfStroke = 0.9;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      let accA = 0;
+
+      for (let sy = 0; sy < aa; sy += 1) {
+        for (let sx = 0; sx < aa; sx += 1) {
+          const px = ((x + (sx + 0.5) / aa) / width) * W;
+          const py = ((y + (sy + 0.5) / aa) / height) * H;
+
+          const dLeft = Math.hypot(px - leftNode.x, py - leftNode.y);
+          if (dLeft < leftNode.rInner) {
+            continue;
+          }
+
+          let inside = dLeft <= leftNode.rOuter;
+          if (!inside) {
+            const dRight = Math.hypot(px - rightNode.x, py - rightNode.y);
+            if (dRight <= rightNode.r) {
+              inside = true;
+            }
+          }
+
+          if (!inside) {
+            let minLineDist = 999;
+            for (let i = 0; i < pulsePts.length - 1; i += 1) {
+              const d = distToSegment(
+                px,
+                py,
+                pulsePts[i][0],
+                pulsePts[i][1],
+                pulsePts[i + 1][0],
+                pulsePts[i + 1][1]
+              );
+              if (d < minLineDist) minLineDist = d;
+            }
+            if (minLineDist <= halfStroke) {
+              inside = true;
+            }
+          }
+
+          if (inside) {
+            accA += 255;
+          }
+        }
+      }
+
+      const idx = (y * width + x) * 4;
+      const avgA = accA * invAa;
+      if (avgA > 0.5) {
+        buf[idx] = 0;
+        buf[idx + 1] = 0;
+        buf[idx + 2] = 0;
+        buf[idx + 3] = Math.min(255, Math.round(avgA));
+      }
+    }
+  }
+
+  return encodePng(width, height, buf);
+}
+
 // Build Windows ICO containing 16, 32, 48, 256 PNG frames
 function buildIco(frames) {
   const count = frames.length;
@@ -315,9 +401,9 @@ fs.writeFileSync(path.join(ICONS_DIR, "128x128.png"), p128);
 fs.writeFileSync(path.join(ICONS_DIR, "128x128@2x.png"), p256);
 fs.writeFileSync(path.join(ICONS_DIR, "icon.png"), p512);
 
-// Tray icons (monochrome template for macOS + colored 32x32 for Windows/fallback)
-fs.writeFileSync(path.join(ICONS_DIR, "trayTemplate.png"), renderIcon(18, { templateMode: true }));
-fs.writeFileSync(path.join(ICONS_DIR, "trayTemplate@2x.png"), renderIcon(36, { templateMode: true }));
+// Tray icons (monochrome template 24x22pt for macOS + colored 32x32 for Windows/fallback)
+fs.writeFileSync(path.join(ICONS_DIR, "trayTemplate.png"), renderTrayTemplateIcon(1));
+fs.writeFileSync(path.join(ICONS_DIR, "trayTemplate@2x.png"), renderTrayTemplateIcon(2));
 fs.writeFileSync(path.join(ICONS_DIR, "tray-color.png"), p32);
 
 // ICO

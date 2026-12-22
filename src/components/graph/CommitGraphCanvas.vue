@@ -3,6 +3,7 @@ import { computed } from "vue";
 import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
+import { useDensity } from "@/composables/useDensity";
 import type { CommitGraphNode } from "@/types/ipc";
 
 const props = defineProps<{
@@ -27,7 +28,8 @@ const LANE_COLORS = [
   "#ec4899", // pink
 ];
 
-const ROW_H = 32;
+const { densityMetrics } = useDensity();
+const rowH = computed(() => densityMetrics.value.graphCanvasRowH);
 
 interface SegPath {
   d: string;
@@ -157,7 +159,8 @@ const graphLayout = computed(() => {
   const mergeRadius = cols > 12 ? 3.8 : 4.5;
   const headRadius = cols > 12 ? 4.8 : 5.5;
   const lx = (c: number) => padX + c * laneW;
-  const midY = ROW_H / 2;
+  const h = rowH.value;
+  const midY = h / 2;
 
   const rows: LayoutRow[] = pass1.map((r) => {
     const topSegs: SegPath[] = [];
@@ -166,7 +169,7 @@ const graphLayout = computed(() => {
     for (const c of r.passThroughCols) {
       const x = lx(c);
       topSegs.push({ d: `M ${x} 0 L ${x} ${midY}`, color: laneColor(c) });
-      botSegs.push({ d: `M ${x} ${midY} L ${x} ${ROW_H}`, color: laneColor(c) });
+      botSegs.push({ d: `M ${x} ${midY} L ${x} ${h}`, color: laneColor(c) });
     }
 
     for (const edge of r.topEdges) {
@@ -186,10 +189,10 @@ const graphLayout = computed(() => {
       const x1 = lx(edge.fromCol);
       const x2 = lx(edge.toCol);
       if (edge.fromCol === edge.toCol) {
-        botSegs.push({ d: `M ${x1} ${midY} L ${x1} ${ROW_H}`, color: edge.color });
+        botSegs.push({ d: `M ${x1} ${midY} L ${x1} ${h}`, color: edge.color });
       } else {
         botSegs.push({
-          d: `M ${x1} ${midY} C ${x1} ${midY + 10}, ${x2} ${midY + 6}, ${x2} ${ROW_H}`,
+          d: `M ${x1} ${midY} C ${x1} ${midY + 10}, ${x2} ${midY + 6}, ${x2} ${h}`,
           color: edge.color,
         });
       }
@@ -229,7 +232,8 @@ function laneX(col: number): number {
       :key="row.node.hash"
       role="button"
       tabindex="0"
-      class="group flex h-[32px] cursor-pointer items-center gap-2.5 border-b border-[var(--border-subtle)]/35 pr-3 transition-colors"
+      class="group flex cursor-pointer items-center gap-2.5 border-b border-[var(--border-subtle)]/35 pr-3 transition-colors"
+      :style="{ height: `${rowH}px` }"
       :class="
         selectedHash === row.node.hash
           ? 'bg-[var(--accent-cobalt-bg)]/55'
@@ -243,8 +247,8 @@ function laneX(col: number): number {
       <svg
         class="shrink-0 overflow-hidden"
         :width="graphLayout.svgWidth"
-        :height="ROW_H"
-        :viewBox="`0 0 ${graphLayout.svgWidth} ${ROW_H}`"
+        :height="rowH"
+        :viewBox="`0 0 ${graphLayout.svgWidth} ${rowH}`"
       >
         <path
           v-for="(seg, idx) in row.topSegs"
@@ -268,31 +272,31 @@ function laneX(col: number): number {
         <g v-if="row.isHead">
           <circle
             :cx="laneX(row.col)"
-            :cy="ROW_H / 2"
+            :cy="rowH / 2"
             :r="graphLayout.headRadius"
             fill="var(--surface-card)"
             :stroke="row.color"
             stroke-width="2"
           />
-          <circle :cx="laneX(row.col)" :cy="ROW_H / 2" r="2.2" :fill="row.color" />
+          <circle :cx="laneX(row.col)" :cy="rowH / 2" r="2.2" :fill="row.color" />
         </g>
         <!-- Merge Commit Node -->
         <g v-else-if="row.node.isMerge">
           <circle
             :cx="laneX(row.col)"
-            :cy="ROW_H / 2"
+            :cy="rowH / 2"
             :r="graphLayout.mergeRadius"
             :fill="row.color"
             stroke="var(--surface-card)"
             stroke-width="1.4"
           />
-          <circle :cx="laneX(row.col)" :cy="ROW_H / 2" r="1.5" fill="var(--surface-card)" />
+          <circle :cx="laneX(row.col)" :cy="rowH / 2" r="1.5" fill="var(--surface-card)" />
         </g>
         <!-- Normal Commit Node -->
         <circle
           v-else
           :cx="laneX(row.col)"
-          :cy="ROW_H / 2"
+          :cy="rowH / 2"
           :r="graphLayout.nodeRadius"
           :fill="row.color"
           stroke="var(--surface-card)"
@@ -315,7 +319,7 @@ function laneX(col: number): number {
       <div class="hidden w-[92px] shrink-0 truncate text-right text-[11.5px] text-[var(--text-secondary)] @min-[620px]:block">
         {{ row.node.authorName }}
       </div>
-      <div class="w-[82px] shrink-0 text-right font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
+      <div class="w-[114px] shrink-0 whitespace-nowrap text-right font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
         {{ formatRelativeTime(row.node.committedAt) }}
       </div>
     </div>

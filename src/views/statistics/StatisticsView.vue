@@ -264,7 +264,7 @@ onUnmounted(() => {
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full" @scroll.passive="hideHeatmapTooltip">
-    <div class="mx-auto max-w-[1120px] space-y-5 p-5">
+    <div class="mx-auto max-w-[1120px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-[14px] font-semibold text-[var(--text-primary)]">开发活动分析中心</h2>
@@ -328,13 +328,13 @@ onUnmounted(() => {
 
     <!-- Summary Strip -->
     <div class="grid grid-cols-2 gap-3 @min-[760px]:grid-cols-4">
-      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <div class="text-[12px] text-[var(--text-secondary)]">活跃项目</div>
         <div class="mt-1.5 font-mono text-[24px] font-semibold tabular-nums text-[var(--text-primary)]">
           {{ statsStore.summary.activeProjects }}
         </div>
       </div>
-      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <div class="text-[12px] text-[var(--text-secondary)]">去重提交次数</div>
         <div class="mt-1.5 font-mono text-[24px] font-semibold tabular-nums text-[var(--accent-cobalt)]">
           {{ statsStore.summary.totalCommits }}
@@ -343,7 +343,7 @@ onUnmounted(() => {
           含 Merge {{ statsStore.summary.mergeCommitCount }} · 异常大提交 {{ statsStore.summary.outlierCommitCount }}
         </div>
       </div>
-      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <div class="text-[12px] text-[var(--text-secondary)]">
           {{ useRawScope ? "变更文件（全量）" : "有效变更文件" }}
         </div>
@@ -351,7 +351,7 @@ onUnmounted(() => {
           {{ displayFiles }}
         </div>
       </div>
-      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <div class="text-[12px] text-[var(--text-secondary)]">
           {{ useRawScope ? "原始增删量" : "有效代码增删量" }}
         </div>
@@ -366,7 +366,7 @@ onUnmounted(() => {
     </div>
 
     <!-- 365-Day Heatmap -->
-    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
       <div class="mb-3 flex items-center justify-between gap-2">
         <div class="flex items-baseline gap-2">
           <h3 class="text-[13px] font-semibold text-[var(--text-primary)]">最近一年提交热力图</h3>
@@ -467,7 +467,7 @@ onUnmounted(() => {
     </section>
 
     <!-- Trend Bar Chart -->
-    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
       <h3 class="mb-2 text-[13px] font-semibold text-[var(--text-primary)]">
         提交频率趋势
       </h3>
@@ -476,7 +476,7 @@ onUnmounted(() => {
 
     <!-- Type & Origin Breakdown -->
     <div class="grid grid-cols-1 gap-4 @min-[720px]:grid-cols-2">
-      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <h3 class="mb-3 text-[13px] font-semibold text-[var(--text-primary)]">Commit 类型分布</h3>
         <div v-if="statsStore.summary.commitTypeBreakdown.length === 0" class="py-4 text-center text-[12px] text-[var(--text-muted)]">
           暂无数据
@@ -497,7 +497,7 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <h3 class="mb-3 text-[13px] font-semibold text-[var(--text-primary)]">提交来源分布</h3>
         <div v-if="statsStore.summary.originBreakdown.length === 0" class="py-4 text-center text-[12px] text-[var(--text-muted)]">
           暂无数据
@@ -520,7 +520,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Project Distribution -->
-    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
       <h3 class="mb-3 text-[13px] font-semibold text-[var(--text-primary)]">
         活动项目分布
       </h3>

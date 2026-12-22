@@ -461,6 +461,7 @@ export interface WatcherStatus {
 }
 
 export type ThemeMode = "system" | "light" | "dark";
+export type LayoutDensity = "compact" | "normal" | "relaxed";
 export type VibrancyMode = "auto" | "enabled" | "disabled";
 
 export interface PlatformCapabilities {
@@ -512,6 +513,7 @@ export interface CommitConventionRule {
 export interface AppSettings {
   theme: ThemeMode;
   themePreset: string;
+  layoutDensity: LayoutDensity;
   vibrancyMode: VibrancyMode;
   pollIntervalSecs: number;
   debounceMs: number;

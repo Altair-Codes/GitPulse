@@ -16,7 +16,7 @@ onMounted(() => {
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[1160px] space-y-4 p-5">
+    <div class="mx-auto max-w-[1160px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-[14px] font-semibold text-[var(--text-primary)]">
@@ -44,7 +44,7 @@ onMounted(() => {
       :description="branchStore.onlyExtraWorktrees ? '所有已纳管仓库目前仅有一个主工作区。如有 AI 创建了并行工作区，重新扫描即可自动关联；或取消勾选上方开关查看主工作区。' : '扫描仓库后，主工作区和独立附加 Worktree 会在此按仓库聚合展示。'"
     />
 
-    <div v-else class="space-y-4">
+    <div v-else class="space-y-[var(--gp-section-gap)]">
       <section
         v-for="group in branchStore.worktreeGroups"
         :key="group.commonGitDir"

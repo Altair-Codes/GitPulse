@@ -7,10 +7,12 @@ import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
+import { useDensity } from "@/composables/useDensity";
 import { useRepositoriesStore } from "@/stores/repositories";
 import type { RepoSummary } from "@/types/ipc";
 
 const repoStore = useRepositoriesStore();
+const { layoutDensity, densityMetrics } = useDensity();
 
 const props = defineProps<{
   repositories: RepoSummary[];
@@ -32,8 +34,6 @@ function shortenPath(p: string): string {
 // 列数由滚动容器实际宽度决定（等价于 repeat(auto-fill, minmax(280px, 1fr))），
 // 只渲染可视区域附近的行，仓库数量上百时保持滚动流畅。
 const CARD_MIN_WIDTH = 280;
-const CARD_GAP = 12;
-const CONTAINER_PADDING_X = 32;
 
 const scrollContainerRef = ref<HTMLElement | null>(null);
 const columnCount = ref(1);
@@ -42,8 +42,10 @@ let resizeObserver: ResizeObserver | null = null;
 function updateColumnCount() {
   const el = scrollContainerRef.value;
   if (!el) return;
-  const innerWidth = Math.max(0, el.clientWidth - CONTAINER_PADDING_X);
-  columnCount.value = Math.max(1, Math.floor((innerWidth + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)));
+  const gap = densityMetrics.value.cardGap;
+  const padX = densityMetrics.value.cardPaddingX;
+  const innerWidth = Math.max(0, el.clientWidth - padX);
+  columnCount.value = Math.max(1, Math.floor((innerWidth + gap) / (CARD_MIN_WIDTH + gap)));
 }
 
 watch(
@@ -79,27 +81,35 @@ const rowVirtualizer = useVirtualizer(
   computed(() => ({
     count: cardRows.value.length,
     getScrollElement: () => scrollContainerRef.value,
-    estimateSize: () => 168,
+    estimateSize: () => densityMetrics.value.cardEstimate,
     overscan: 4,
   }))
 );
 
-// 列数变化后每行内容重排，清空旧的行高缓存重新测量
+// 列数或密度变化后每行内容重排，清空旧的行高缓存重新测量
 watch(columnCount, () => rowVirtualizer.value.measure());
+watch(
+  layoutDensity,
+  () => {
+    updateColumnCount();
+    rowVirtualizer.value.measure();
+  },
+  { flush: "post" }
+);
 
 const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems());
 const totalSize = computed(() => rowVirtualizer.value.getTotalSize());
 </script>
 
 <template>
-  <div ref="scrollContainerRef" class="gp-scroll h-full px-4 pt-4 pb-1">
+  <div ref="scrollContainerRef" class="gp-scroll h-full px-[var(--gp-card-grid-px)] pt-[var(--gp-card-grid-px)] pb-1">
     <div class="relative w-full" :style="{ height: `${totalSize}px` }">
       <div
         v-for="vRow in virtualRows"
         :key="vRow.index"
         :ref="(el) => rowVirtualizer.measureElement(el as Element | null)"
         :data-index="vRow.index"
-        class="absolute left-0 top-0 grid w-full gap-3 pb-3"
+        class="absolute left-0 top-0 grid w-full gap-[var(--gp-card-grid-gap)] pb-[var(--gp-card-grid-gap)]"
         :style="{
           transform: `translateY(${vRow.start}px)`,
           gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
@@ -110,7 +120,7 @@ const totalSize = computed(() => rowVirtualizer.value.getTotalSize());
           :key="repo.id"
           role="button"
           tabindex="0"
-          class="gp-pressable flex cursor-pointer flex-col justify-between rounded-[var(--radius-card)] border p-3.5 transition-colors"
+          class="gp-pressable flex cursor-pointer flex-col justify-between rounded-[var(--radius-card)] border p-[var(--gp-card-p)] transition-colors"
           :class="
             selectedRepoId === repo.id
               ? 'border-[var(--accent-cobalt)]/60 bg-[var(--surface-active)]'

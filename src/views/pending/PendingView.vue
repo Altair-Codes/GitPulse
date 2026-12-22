@@ -45,7 +45,7 @@ onMounted(() => {
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[1120px] space-y-5 p-5">
+    <div class="mx-auto max-w-[1120px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
     <EmptyState
       v-if="
         repoStore.pending.dirty.length === 0 &&

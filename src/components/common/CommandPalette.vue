@@ -21,6 +21,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   SunMoon,
 } from "lucide-vue-next";
@@ -102,6 +103,36 @@ const entries = computed<PaletteEntry[]>(() => {
       icon: SunMoon,
       run: (e) => {
         appStore.toggleDayNightTheme(e);
+      },
+    },
+    {
+      id: "act-density-compact",
+      label: "切换布局密度：紧凑",
+      hint: "高信息密度，单屏容纳更多仓库与提交",
+      group: "快捷操作",
+      icon: SlidersHorizontal,
+      run: () => {
+        void appStore.setLayoutDensity("compact");
+      },
+    },
+    {
+      id: "act-density-normal",
+      label: "切换布局密度：正常（推荐）",
+      hint: "均衡留白与信息效率，默认舒适阅读",
+      group: "快捷操作",
+      icon: SlidersHorizontal,
+      run: () => {
+        void appStore.setLayoutDensity("normal");
+      },
+    },
+    {
+      id: "act-density-relaxed",
+      label: "切换布局密度：宽松",
+      hint: "充裕行距与呼吸感，适合大屏从容浏览",
+      group: "快捷操作",
+      icon: SlidersHorizontal,
+      run: () => {
+        void appStore.setLayoutDensity("relaxed");
       },
     },
   ];

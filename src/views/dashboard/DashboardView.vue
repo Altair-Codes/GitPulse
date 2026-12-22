@@ -74,12 +74,12 @@ function goWithFilter(statusFilter: string) {
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="w-full space-y-4 p-5">
+    <div class="w-full space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
     <!-- KPI Strip -->
     <section class="grid grid-cols-2 gap-3 @min-[760px]:grid-cols-4">
       <button
         type="button"
-        class="gp-pressable rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 text-left hover:border-[var(--border-strong)]"
+        class="gp-pressable rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)] text-left hover:border-[var(--border-strong)]"
         @click="goWithFilter('all')"
       >
         <div class="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
@@ -93,7 +93,7 @@ function goWithFilter(statusFilter: string) {
 
       <button
         type="button"
-        class="gp-pressable rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 text-left hover:border-[var(--border-strong)]"
+        class="gp-pressable rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)] text-left hover:border-[var(--border-strong)]"
         @click="router.push('/activity')"
       >
         <div class="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
@@ -107,7 +107,7 @@ function goWithFilter(statusFilter: string) {
 
       <button
         type="button"
-        class="gp-pressable rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 text-left hover:border-[var(--border-strong)]"
+        class="gp-pressable rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)] text-left hover:border-[var(--border-strong)]"
         @click="router.push('/pending')"
       >
         <div class="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
@@ -121,7 +121,7 @@ function goWithFilter(statusFilter: string) {
 
       <button
         type="button"
-        class="gp-pressable rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 text-left hover:border-[var(--border-strong)]"
+        class="gp-pressable rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)] text-left hover:border-[var(--border-strong)]"
         @click="goWithFilter('unpushed')"
       >
         <div class="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">

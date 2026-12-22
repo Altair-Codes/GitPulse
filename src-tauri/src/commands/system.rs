@@ -17,6 +17,7 @@ use tauri_plugin_autostart::ManagerExt;
 pub struct AppSettingsPatch {
     pub theme: Option<String>,
     pub theme_preset: Option<String>,
+    pub layout_density: Option<String>,
     pub vibrancy_mode: Option<String>,
     pub poll_interval_secs: Option<u64>,
     pub debounce_ms: Option<u64>,
@@ -105,6 +106,12 @@ pub async fn update_app_settings(
     }
     if let Some(v) = patch.theme_preset {
         s.theme_preset = v;
+    }
+    if let Some(v) = patch.layout_density {
+        s.layout_density = match v.as_str() {
+            "compact" | "normal" | "relaxed" => v,
+            _ => "normal".to_string(),
+        };
     }
     if let Some(v) = patch.vibrancy_mode {
         if s.vibrancy_mode != v {

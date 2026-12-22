@@ -14,7 +14,7 @@ const isDark = computed(() => resolvedTheme.value === "dark");
 <template>
   <button
     type="button"
-    class="gp-pressable relative inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+    class="gp-pressable relative inline-flex h-[var(--gp-control-h)] w-[var(--gp-control-h)] items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
     :aria-label="isDark ? '切换到白日模式' : '切换到夜晚模式'"
     :title="isDark ? '切换到白日模式' : '切换到夜晚模式'"
     @click="(e) => emit('toggle', e)"

@@ -66,7 +66,7 @@ const typeTag = computed(() => {
     <div
       role="button"
       tabindex="0"
-      class="gp-pressable group flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-item)] border px-3 py-2.5 transition-colors"
+      class="gp-pressable group flex cursor-pointer flex-col gap-[var(--gp-list-row-gap)] rounded-[var(--radius-item)] border px-[var(--gp-list-row-px)] py-[var(--gp-list-row-py)] transition-colors"
       :class="
         selected
           ? 'border-[var(--accent-cobalt)]/50 bg-[var(--surface-active)]'
@@ -142,7 +142,7 @@ const typeTag = computed(() => {
         <!-- Area: Status Badge + Relative Time (ALWAYS visible, NEVER overlapped!) -->
         <div class="gp-repo-meta flex shrink-0 items-center justify-end gap-2">
           <StatusBadge :repo="repo" compact />
-          <span class="w-[62px] text-right tabular-nums text-[11px] text-[var(--text-muted)]">
+          <span class="min-w-[68px] whitespace-nowrap text-right tabular-nums text-[11px] text-[var(--text-muted)]">
             {{ displayTime }}
           </span>
         </div>

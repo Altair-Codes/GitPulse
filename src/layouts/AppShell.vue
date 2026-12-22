@@ -161,8 +161,8 @@ const pageTitle = computed(() => {
 
 const sidebarWidthClass = computed(() => {
   if (appStore.sidebarMode === "icon") return isMac.value ? "w-[76px]" : "w-[56px]";
-  if (appStore.sidebarMode === "compact") return "w-[164px]";
-  return "w-[216px]";
+  if (appStore.sidebarMode === "compact") return "w-[var(--gp-sidebar-w-compact)]";
+  return "w-[var(--gp-sidebar-w-full)]";
 });
 
 function navigateToGroup(groupId: string) {
@@ -256,7 +256,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Navigation List -->
-      <nav class="gp-scroll flex-1 space-y-4 px-2 py-1">
+      <nav class="gp-scroll flex flex-1 flex-col gap-[var(--gp-sidebar-section-gap)] px-2 py-1">
         <div>
           <div
             v-if="!appStore.sidebarCollapsed"
@@ -264,12 +264,12 @@ onUnmounted(() => {
           >
             工作空间
           </div>
-          <div class="space-y-0.5">
+          <div class="space-y-[var(--gp-sidebar-item-gap)]">
             <button
               v-for="item in navItems"
               :key="item.path"
               type="button"
-              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] font-medium transition-colors"
               :class="[
                 route.path === item.path
                   ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
@@ -312,12 +312,12 @@ onUnmounted(() => {
           >
             开发工具
           </div>
-          <div class="space-y-0.5">
+          <div class="space-y-[var(--gp-sidebar-item-gap)]">
             <button
               v-for="item in devToolItems"
               :key="item.path"
               type="button"
-              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] font-medium transition-colors"
               :class="[
                 route.path === item.path
                   ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
@@ -357,12 +357,12 @@ onUnmounted(() => {
           <div class="mb-1 px-2 text-[11px] font-medium text-[var(--text-muted)]">
             项目分组
           </div>
-          <div class="space-y-0.5">
+          <div class="space-y-[var(--gp-sidebar-item-gap)]">
             <button
               v-for="(g, gIdx) in repoStore.groups"
               :key="g.id"
               type="button"
-              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-2.5 py-1.5 text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
               @click="navigateToGroup(g.id)"
             >
               <div class="flex min-w-0 items-center gap-2.5">
@@ -389,7 +389,7 @@ onUnmounted(() => {
       <div class="border-t border-[var(--border-subtle)]/70 p-2">
         <button
           type="button"
-          class="gp-pressable flex w-full items-center gap-2.5 rounded-[var(--radius-item)] px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+          class="gp-pressable flex w-full items-center gap-2.5 rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] font-medium transition-colors"
           :class="[
             route.path === '/settings'
               ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
@@ -422,7 +422,7 @@ onUnmounted(() => {
         <!-- Top Header Bar -->
         <header
           data-tauri-drag-region
-          class="flex h-11 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4"
+          class="flex h-[var(--gp-header-h)] shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-[var(--gp-toolbar-px)]"
         >
           <div class="flex items-center gap-2.5">
             <button
@@ -450,7 +450,7 @@ onUnmounted(() => {
             <button
               v-if="updaterStore.hasUpdate"
               type="button"
-              class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--accent-amber)]/45 bg-[var(--accent-amber-bg)]/60 px-2.5 text-[11.5px] font-medium text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]"
+              class="gp-pressable inline-flex h-[var(--gp-control-h)] items-center gap-1.5 rounded-[var(--radius-item)] border border-[var(--accent-amber)]/45 bg-[var(--accent-amber-bg)]/60 px-2.5 text-[11.5px] font-medium text-[var(--accent-amber)] hover:bg-[var(--accent-amber-bg)]"
               title="发现新版本，点击查看更新并一键热更"
               @click="updaterStore.updateDialogOpen = true"
             >
@@ -472,7 +472,7 @@ onUnmounted(() => {
 
             <button
               type="button"
-              class="gp-pressable inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-item)] border px-2.5 text-[11.5px] font-medium transition-colors"
+              class="gp-pressable inline-flex h-[var(--gp-control-h)] items-center gap-1.5 rounded-[var(--radius-item)] border px-2.5 text-[11.5px] font-medium transition-colors"
               :class="
                 isGlobalSyncing
                   ? 'border-[var(--accent-cobalt)]/50 bg-[var(--accent-cobalt-bg)] text-[var(--accent-cobalt)]'
@@ -498,7 +498,7 @@ onUnmounted(() => {
 
             <button
               type="button"
-              class="gp-pressable inline-flex h-7 items-center gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11.5px] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              class="gp-pressable inline-flex h-[var(--gp-control-h)] items-center gap-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11.5px] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
               @click="openCommandPalette()"
             >
               <Search class="h-3.5 w-3.5" />
@@ -510,7 +510,7 @@ onUnmounted(() => {
 
             <button
               type="button"
-              class="gp-pressable inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              class="gp-pressable inline-flex h-[var(--gp-control-h)] w-[var(--gp-control-h)] items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
               :title="appStore.watcherStatus.paused ? '恢复实时监听' : '暂停实时监听'"
               :aria-label="appStore.watcherStatus.paused ? '恢复实时监听' : '暂停实时监听'"
               @click="appStore.toggleWatcherPaused()"
@@ -538,7 +538,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Bottom Telemetry Status Bar (Click to open diagnostics) -->
-        <footer class="flex h-7 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 px-4 text-[11px] tabular-nums text-[var(--text-muted)]">
+        <footer class="flex h-[var(--gp-footer-h)] shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 px-[var(--gp-toolbar-px)] text-[11px] tabular-nums text-[var(--text-muted)]">
           <button
             type="button"
             class="flex items-center gap-3 rounded px-1 py-0.5 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"

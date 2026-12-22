@@ -31,7 +31,7 @@ const originBadge = computed(() => {
 <template>
   <button
     type="button"
-    class="gp-pressable flex w-full items-start gap-3 rounded-[var(--radius-item)] border px-3 py-2.5 text-left transition-colors"
+    class="gp-pressable flex w-full items-start gap-3 rounded-[var(--radius-item)] border px-[var(--gp-list-row-px)] py-[var(--gp-list-row-py)] text-left transition-colors"
     :class="
       selected
         ? 'border-[var(--accent-cobalt)]/50 bg-[var(--surface-active)]'

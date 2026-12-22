@@ -5,6 +5,11 @@ import { watcherApi } from "@/api/watcher";
 import { repositoriesApi } from "@/api/repositories";
 import { diagnosticsApi } from "@/api/diagnostics";
 import {
+  applyDensityToDom,
+  initDensity,
+  normalizeLayoutDensity,
+} from "@/composables/useDensity";
+import {
   initThemeWatcher,
   setThemeImmediate,
   switchThemePresetWithRipple,
@@ -27,6 +32,7 @@ import type {
   CommitConventionRule,
   DiagnosticsSnapshot,
   ExternalTool,
+  LayoutDensity,
   PlatformCapabilities,
   ScanExclusion,
   ScanPath,
@@ -65,6 +71,7 @@ export const useAppStore = defineStore("app", () => {
   const settings = ref<AppSettings>({
     theme: "dark",
     themePreset: "gitpulse-dark",
+    layoutDensity: "normal",
     vibrancyMode: "auto",
     pollIntervalSecs: 60,
     debounceMs: 700,
@@ -113,6 +120,7 @@ export const useAppStore = defineStore("app", () => {
 
   async function bootstrap() {
     initThemeWatcher();
+    initDensity();
     const [loadedSettings, caps, watcher, tools, paths, excs] = await Promise.all([
       systemApi.getAppSettings(),
       systemApi.getPlatformCapabilities(),
@@ -125,6 +133,7 @@ export const useAppStore = defineStore("app", () => {
     settings.value = {
       ...loadedSettings,
       themePreset: loadedSettings.themePreset || "gitpulse-dark",
+      layoutDensity: normalizeLayoutDensity(loadedSettings.layoutDensity),
       colorScheme: mergeColorScheme(loadedSettings.colorScheme),
       commitConventions:
         loadedSettings.commitConventions && loadedSettings.commitConventions.length > 0
@@ -134,6 +143,7 @@ export const useAppStore = defineStore("app", () => {
         loadedSettings.commitGuidelineNotes ?? DEFAULT_COMMIT_GUIDELINE_NOTES,
     };
     setThemeImmediate(settings.value.theme, settings.value.themePreset);
+    applyDensityToDom(settings.value.layoutDensity);
     applyColorSchemeToDom(settings.value.colorScheme);
     capabilities.value = caps;
     applyCapabilitiesToDom(caps);
@@ -156,6 +166,7 @@ export const useAppStore = defineStore("app", () => {
     settings.value = {
       ...updated,
       themePreset: updated.themePreset || settings.value.themePreset || "gitpulse-dark",
+      layoutDensity: normalizeLayoutDensity(updated.layoutDensity ?? settings.value.layoutDensity),
       colorScheme: mergeColorScheme(updated.colorScheme),
       commitConventions:
         updated.commitConventions && updated.commitConventions.length > 0
@@ -166,6 +177,9 @@ export const useAppStore = defineStore("app", () => {
     };
     if (patch.theme || patch.themePreset) {
       setThemeImmediate(settings.value.theme, settings.value.themePreset);
+    }
+    if (patch.layoutDensity) {
+      applyDensityToDom(settings.value.layoutDensity);
     }
     if (patch.colorScheme) {
       applyColorSchemeToDom(settings.value.colorScheme);
@@ -209,6 +223,13 @@ export const useAppStore = defineStore("app", () => {
   async function setThemePresetWithTransition(presetId: string, event?: MouseEvent) {
     const res = await switchThemePresetWithRipple(presetId, event);
     await updateSettings({ theme: res.mode, themePreset: res.presetId });
+  }
+
+  async function setLayoutDensity(density: LayoutDensity) {
+    const normalized = normalizeLayoutDensity(density);
+    applyDensityToDom(normalized);
+    settings.value.layoutDensity = normalized;
+    await updateSettings({ layoutDensity: normalized });
   }
 
   async function setVibrancyMode(mode: VibrancyMode) {
@@ -348,6 +369,7 @@ export const useAppStore = defineStore("app", () => {
     toggleDayNightTheme,
     setThemeWithTransition,
     setThemePresetWithTransition,
+    setLayoutDensity,
     setVibrancyMode,
     triggerScan,
     toggleWatcherPaused,

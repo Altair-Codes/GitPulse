@@ -90,7 +90,7 @@ onMounted(loadStashes);
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[1160px] space-y-4 p-5">
+    <div class="mx-auto max-w-[1160px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
       <div class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">
         <div>
           <div class="flex items-center gap-2">

@@ -84,7 +84,7 @@ onMounted(() => {
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[1240px] space-y-4 p-5">
+    <div class="mx-auto max-w-[1240px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
       <!-- Filter Toolbar -->
       <section class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-2.5">
         <div class="flex flex-wrap items-center gap-2">

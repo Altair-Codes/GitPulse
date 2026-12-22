@@ -10,7 +10,7 @@
     margin: 0;
     padding: 0;
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--gp-font-base);
     line-height: 1.5;
     color: var(--text-primary);
     background-color: var(--surface-base);
@@ -82,7 +82,7 @@
 .gp-select {
   -webkit-appearance: none;
   appearance: none;
-  height: 28px;
+  height: var(--gp-control-h);
   border-radius: var(--radius-item);
   border: 1px solid var(--border-subtle);
   background-color: var(--surface-card);

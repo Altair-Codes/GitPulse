@@ -229,7 +229,7 @@ function buildRulesSummaryForCopy(): string {
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[1040px] space-y-5 p-5">
+    <div class="mx-auto max-w-[1040px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
       <!-- Top Header Banner -->
       <section class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3.5">
         <div class="flex items-start gap-3">
@@ -276,7 +276,7 @@ function buildRulesSummaryForCopy(): string {
       </section>
 
       <!-- Interactive Commit Builder & Live Preview -->
-      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text-primary)]">
             <Sparkles class="h-4 w-4 text-[var(--accent-pulse)]" />
@@ -346,7 +346,7 @@ function buildRulesSummaryForCopy(): string {
       </section>
 
       <!-- Convention Rules Table / Cards -->
-      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <div class="mb-3 flex items-center justify-between">
           <div>
             <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">
@@ -445,7 +445,7 @@ function buildRulesSummaryForCopy(): string {
       </section>
 
       <!-- Team / Personal Guideline Notes -->
-      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-1.5">
             <FileText class="h-4 w-4 text-[var(--accent-cobalt)]" />

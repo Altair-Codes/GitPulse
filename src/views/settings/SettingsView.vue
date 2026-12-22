@@ -6,6 +6,7 @@ import { isTauriRuntime } from "@/api/client";
 import ClassificationRulesPanel from "@/components/settings/ClassificationRulesPanel.vue";
 import ColorSchemeSettingsPanel from "@/components/settings/ColorSchemeSettingsPanel.vue";
 import { currentThemePreset, THEME_PRESETS } from "@/composables/useTheme";
+import { DENSITY_OPTIONS, layoutDensity } from "@/composables/useDensity";
 import { useAppStore } from "@/stores/app";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useUpdaterStore } from "@/stores/updater";
@@ -13,6 +14,7 @@ import type { ThemeMode, VibrancyMode } from "@/types/ipc";
 
 const darkThemePresets = computed(() => THEME_PRESETS.filter((p) => p.appearance === "dark"));
 const lightThemePresets = computed(() => THEME_PRESETS.filter((p) => p.appearance === "light"));
+const themeFilter = ref<"all" | "dark" | "light">("all");
 
 const appStore = useAppStore();
 const repoStore = useRepositoriesStore();
@@ -66,9 +68,9 @@ async function handleAddExclusion() {
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[880px] space-y-5 p-5">
+    <div class="mx-auto max-w-[980px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
       <!-- Top Quick Header (Version, Updater & Diagnostics) -->
-      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">
+      <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-[var(--gp-card-p)] py-3.5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div class="flex items-center gap-2">
@@ -162,7 +164,7 @@ async function handleAddExclusion() {
       </div>
 
       <!-- Safety Snapshot & Write Guardrails (Phase 2) -->
-      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+      <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
         <div class="flex items-center gap-2">
           <ShieldCheck class="h-4 w-4 text-[var(--accent-pulse)]" />
           <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">安全快照与写操作护栏</h2>
@@ -281,43 +283,140 @@ async function handleAddExclusion() {
       <!-- Auto Classification Rules (Primary Feature) -->
       <ClassificationRulesPanel />
 
-      <!-- Appearance & 20 Mainstream Day/Night Themes (10 Dark + 10 Light) -->
-    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">
-            外观与主流开发主题（日夜各 10 套 · 共 {{ THEME_PRESETS.length }} 套）
-          </h2>
-          <p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-            覆盖 GitHub、IDEA、One Dark/Light、Catppuccin、Tokyo Night、Nord、Gruvbox、Dracula、Monokai、Solarized、Rosé Pine 等并支持波纹切换
-          </p>
+      <!-- Appearance, Layout Density & 40 Mainstream Day/Night Themes (20 Dark + 20 Light) -->
+    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
+      <!-- Layout Density Selector (Compact / Normal / Relaxed) -->
+      <div class="mb-5 border-b border-[var(--border-subtle)]/60 pb-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">界面布局密度</h2>
+            <p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+              调整全局侧边栏、表格行高、卡片内边距与列表留白，切换后立即生效
+            </p>
+          </div>
+          <span class="rounded bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+            当前：{{ DENSITY_OPTIONS.find((d) => d.id === layoutDensity)?.label ?? "正常" }}
+          </span>
         </div>
-        <div class="flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-0.5">
+
+        <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <button
-            v-for="opt in themeOptions"
+            v-for="opt in DENSITY_OPTIONS"
             :key="opt.id"
             type="button"
-            class="gp-pressable rounded-[var(--radius-pill)] px-3 py-1 text-[12px] font-medium"
+            class="gp-pressable flex flex-col gap-2.5 rounded-[var(--radius-item)] border p-3 text-left transition-all"
             :class="
-              appStore.settings.theme === opt.id
-                ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs'
-                : 'text-[var(--text-secondary)]'
+              layoutDensity === opt.id
+                ? 'border-[var(--accent-cobalt)] bg-[var(--accent-cobalt-bg)]/22 ring-1 ring-[var(--accent-cobalt)]/40'
+                : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)]/35 hover:border-[var(--border-strong)]'
             "
-            @click="(e) => appStore.setThemeWithTransition(opt.id, e)"
+            @click="appStore.setLayoutDensity(opt.id)"
           >
-            {{ opt.label }}
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                  {{ opt.label }}
+                </span>
+                <span
+                  v-if="opt.badge"
+                  class="rounded bg-[var(--accent-pulse-bg)] px-1.5 py-0 text-[10px] font-medium text-[var(--accent-pulse)]"
+                >
+                  {{ opt.badge }}
+                </span>
+              </div>
+              <span
+                v-if="layoutDensity === opt.id"
+                class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent-cobalt)] text-white"
+              >
+                <Check class="h-2.5 w-2.5" />
+              </span>
+            </div>
+
+            <!-- Visual Density Preview Bars -->
+            <div
+              class="flex flex-col rounded-[6px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 py-2"
+              :class="opt.id === 'compact' ? 'gap-1' : opt.id === 'relaxed' ? 'gap-2.5' : 'gap-1.5'"
+            >
+              <div class="flex items-center gap-1.5">
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--accent-pulse)]" />
+                <span class="h-1.5 flex-1 rounded-full bg-[var(--text-primary)]/20" />
+                <span class="h-1.5 w-7 rounded-full bg-[var(--accent-cobalt)]/35" />
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--accent-amber)]" />
+                <span class="h-1.5 w-2/3 rounded-full bg-[var(--text-primary)]/15" />
+                <span class="ml-auto h-1.5 w-6 rounded-full bg-[var(--text-muted)]/25" />
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--accent-cobalt)]" />
+                <span class="h-1.5 w-4/5 rounded-full bg-[var(--text-primary)]/15" />
+              </div>
+            </div>
+
+            <div class="text-[11px] leading-snug text-[var(--text-muted)]">
+              {{ opt.description }}
+            </div>
           </button>
         </div>
       </div>
 
-      <div class="mt-4 space-y-4">
-        <!-- Dark Themes (10) -->
+      <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div class="mb-2 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
+          <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">
+            外观与主流开发主题（日夜各 {{ darkThemePresets.length }} 套 · 共 {{ THEME_PRESETS.length }} 套）
+          </h2>
+          <p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+            覆盖 GitHub、IDEA、One Dark/Light、Catppuccin、Tokyo Night、Nord、Gruvbox、Solarized、Rosé Pine、Kanagawa、Everforest、Night Owl、Ayu、Material 等并支持波纹切换
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-0.5">
+            <button
+              v-for="tab in [
+                { id: 'all', label: `全部 (${THEME_PRESETS.length})` },
+                { id: 'dark', label: `夜晚 (${darkThemePresets.length})` },
+                { id: 'light', label: `白日 (${lightThemePresets.length})` },
+              ] as const"
+              :key="tab.id"
+              type="button"
+              class="gp-pressable rounded-[var(--radius-pill)] px-2.5 py-1 text-[11.5px] font-medium"
+              :class="
+                themeFilter === tab.id
+                  ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)]'
+              "
+              @click="themeFilter = tab.id"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+          <div class="flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-0.5">
+            <button
+              v-for="opt in themeOptions"
+              :key="opt.id"
+              type="button"
+              class="gp-pressable rounded-[var(--radius-pill)] px-3 py-1 text-[12px] font-medium"
+              :class="
+                appStore.settings.theme === opt.id
+                  ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)]'
+              "
+              @click="(e) => appStore.setThemeWithTransition(opt.id, e)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 space-y-5">
+        <!-- Dark Themes (20) -->
+        <div v-if="themeFilter !== 'light'">
+          <div class="mb-2.5 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
             <Moon class="h-3.5 w-3.5 text-[#818cf8]" />
             <span>夜晚深色主题（{{ darkThemePresets.length }} 套）</span>
           </div>
-          <div class="grid grid-cols-1 gap-2 @min-[480px]:grid-cols-2 @min-[680px]:grid-cols-3 @min-[900px]:grid-cols-5">
+          <div class="grid grid-cols-1 gap-2.5 @min-[480px]:grid-cols-2 @min-[680px]:grid-cols-3 @min-[900px]:grid-cols-5">
             <button
               v-for="preset in darkThemePresets"
               :key="preset.id"
@@ -376,13 +475,13 @@ async function handleAddExclusion() {
           </div>
         </div>
 
-        <!-- Light Themes (10) -->
-        <div>
-          <div class="mb-2 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
+        <!-- Light Themes (20) -->
+        <div v-if="themeFilter !== 'dark'">
+          <div class="mb-2.5 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
             <Sun class="h-3.5 w-3.5 text-[#f59e0b]" />
             <span>白日浅色主题（{{ lightThemePresets.length }} 套）</span>
           </div>
-          <div class="grid grid-cols-1 gap-2 @min-[480px]:grid-cols-2 @min-[680px]:grid-cols-3 @min-[900px]:grid-cols-5">
+          <div class="grid grid-cols-1 gap-2.5 @min-[480px]:grid-cols-2 @min-[680px]:grid-cols-3 @min-[900px]:grid-cols-5">
             <button
               v-for="preset in lightThemePresets"
               :key="preset.id"
@@ -471,7 +570,7 @@ async function handleAddExclusion() {
     <ColorSchemeSettingsPanel />
 
     <!-- Scan Paths & Exclusions -->
-    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">扫描根目录</h2>
@@ -591,7 +690,7 @@ async function handleAddExclusion() {
     </section>
 
     <!-- Watcher, Tray, Notifications & External CLI -->
-    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+    <section class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-[var(--gp-card-p)]">
       <h2 class="text-[13.5px] font-semibold text-[var(--text-primary)]">监听策略、后台托盘与工具集成</h2>
 
       <div class="mt-3 divide-y divide-[var(--border-subtle)]/60 text-[12.5px]">

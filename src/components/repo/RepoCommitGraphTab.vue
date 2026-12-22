@@ -20,6 +20,7 @@ import CommitMessageText from "@/components/common/CommitMessageText.vue";
 import UnifiedSplitDiffViewer from "@/components/diff/UnifiedSplitDiffViewer.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
+import { useDensity } from "@/composables/useDensity";
 import { pushToast } from "@/composables/useToast";
 import type { BranchItem, CommitGraphNode, CommitRefBadge } from "@/types/ipc";
 
@@ -39,12 +40,9 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const { densityMetrics } = useDensity();
 
 const LANE_COLORS = ["#c6c94f", "#4c9aff", "#34d399", "#a78bfa", "#f59e0b", "#f87171", "#38bdf8", "#ec4899"];
-const ROW_H_SINGLE = 34;
-const ROW_H_WITH_REFS = 52;
-const NODE_Y_SINGLE = 17;
-const NODE_Y_WITH_REFS = 16;
 
 const loading = ref(false);
 const nodes = ref<CommitGraphNode[]>([]);
@@ -98,6 +96,12 @@ function laneColor(col: number): string {
 }
 
 const graphLayout = computed(() => {
+  const {
+    graphRowHSingle: rowHSingle,
+    graphRowHWithRefs: rowHWithRefs,
+    graphNodeYSingle: nodeYSingle,
+    graphNodeYWithRefs: nodeYWithRefs,
+  } = densityMetrics.value;
   const active: (string | null)[] = [];
   const pass1: Pass1Row[] = [];
   let maxCols = 1;
@@ -120,8 +124,8 @@ const graphLayout = computed(() => {
       }
     }
 
-    const rowH = node.refs.length > 0 ? ROW_H_WITH_REFS : ROW_H_SINGLE;
-    const nodeY = node.refs.length > 0 ? NODE_Y_WITH_REFS : NODE_Y_SINGLE;
+    const rowH = node.refs.length > 0 ? rowHWithRefs : rowHSingle;
+    const nodeY = node.refs.length > 0 ? nodeYWithRefs : nodeYSingle;
     const passThroughCols: number[] = [];
     const topEdges: { fromCol: number; toCol: number; color: string }[] = [];
 

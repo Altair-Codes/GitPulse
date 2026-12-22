@@ -9,6 +9,39 @@
   --radius-item: 7px;
   --radius-pill: 6px;
 
+  /* Default Layout Density: normal */
+  --gp-font-base: 13px;
+  --gp-header-h: 48px;
+  --gp-footer-h: 30px;
+  --gp-sidebar-w-full: 228px;
+  --gp-sidebar-w-compact: 172px;
+  --gp-sidebar-item-py: 7px;
+  --gp-sidebar-item-px: 11px;
+  --gp-sidebar-section-gap: 20px;
+  --gp-sidebar-item-gap: 3px;
+  --gp-page-p: 22px;
+  --gp-section-gap: 20px;
+  --gp-card-p: 18px;
+  --gp-toolbar-px: 20px;
+  --gp-toolbar-py: 12px;
+  --gp-control-h: 32px;
+  --gp-table-header-h: 38px;
+  --gp-table-row-h: 58px;
+  --gp-table-px: 20px;
+  --gp-table-col-gap: 16px;
+  --gp-table-row-sub-mt: 3px;
+  --gp-col-fetch-w: 92px;
+  --gp-col-time-w: 118px;
+  --gp-list-row-px: 16px;
+  --gp-list-row-py: 13px;
+  --gp-list-row-gap: 8px;
+  --gp-card-grid-gap: 16px;
+  --gp-card-grid-px: 20px;
+  --gp-drawer-px: 20px;
+  --gp-drawer-header-py: 16px;
+  --gp-drawer-strip-py: 11px;
+  --gp-drawer-body-p: 18px;
+
   /* Default Light Theme Palette: GitPulse 晨曦 (gitpulse-light) */
   --surface-base: oklch(0.968 0.004 255);
   --surface-sidebar: oklch(0.958 0.005 255);
@@ -54,6 +87,75 @@
   --gp-color-commit-style: #ec4899;
   --gp-color-commit-test: #84cc16;
   --gp-color-commit-merge: #06b6d4;
+}
+
+/* Layout Density Tiers: compact | normal | relaxed */
+html[data-density="compact"] {
+  --gp-font-base: 12.5px;
+  --gp-header-h: 42px;
+  --gp-footer-h: 26px;
+  --gp-sidebar-w-full: 208px;
+  --gp-sidebar-w-compact: 158px;
+  --gp-sidebar-item-py: 5px;
+  --gp-sidebar-item-px: 9px;
+  --gp-sidebar-section-gap: 14px;
+  --gp-sidebar-item-gap: 2px;
+  --gp-page-p: 16px;
+  --gp-section-gap: 14px;
+  --gp-card-p: 14px;
+  --gp-toolbar-px: 16px;
+  --gp-toolbar-py: 8px;
+  --gp-control-h: 28px;
+  --gp-table-header-h: 32px;
+  --gp-table-row-h: 48px;
+  --gp-table-px: 16px;
+  --gp-table-col-gap: 12px;
+  --gp-table-row-sub-mt: 1px;
+  --gp-col-fetch-w: 84px;
+  --gp-col-time-w: 112px;
+  --gp-list-row-px: 12px;
+  --gp-list-row-py: 9px;
+  --gp-list-row-gap: 5px;
+  --gp-card-grid-gap: 12px;
+  --gp-card-grid-px: 16px;
+  --gp-drawer-px: 16px;
+  --gp-drawer-header-py: 12px;
+  --gp-drawer-strip-py: 8px;
+  --gp-drawer-body-p: 14px;
+}
+
+html[data-density="relaxed"] {
+  --gp-font-base: 13.5px;
+  --gp-header-h: 54px;
+  --gp-footer-h: 34px;
+  --gp-sidebar-w-full: 248px;
+  --gp-sidebar-w-compact: 186px;
+  --gp-sidebar-item-py: 9px;
+  --gp-sidebar-item-px: 13px;
+  --gp-sidebar-section-gap: 26px;
+  --gp-sidebar-item-gap: 5px;
+  --gp-page-p: 28px;
+  --gp-section-gap: 26px;
+  --gp-card-p: 22px;
+  --gp-toolbar-px: 24px;
+  --gp-toolbar-py: 15px;
+  --gp-control-h: 36px;
+  --gp-table-header-h: 42px;
+  --gp-table-row-h: 68px;
+  --gp-table-px: 24px;
+  --gp-table-col-gap: 20px;
+  --gp-table-row-sub-mt: 5px;
+  --gp-col-fetch-w: 100px;
+  --gp-col-time-w: 126px;
+  --gp-list-row-px: 20px;
+  --gp-list-row-py: 17px;
+  --gp-list-row-gap: 10px;
+  --gp-card-grid-gap: 20px;
+  --gp-card-grid-px: 24px;
+  --gp-drawer-px: 24px;
+  --gp-drawer-header-py: 20px;
+  --gp-drawer-strip-py: 14px;
+  --gp-drawer-body-p: 22px;
 }
 
 /* Default Dark Theme: GitPulse 暗夜 (gitpulse-dark) */
@@ -573,4 +675,544 @@ html[data-theme-preset="rose-pine-dawn"] {
   --accent-amber-bg: rgba(215, 130, 126, 0.15);
   --accent-crimson: #b4637a;
   --accent-crimson-bg: rgba(180, 99, 122, 0.13);
+}
+
+/* ================= 20. Solarized Dark (Dark) ================= */
+html[data-theme-preset="solarized-dark"] {
+  color-scheme: dark;
+  --surface-base: #001c24;
+  --surface-sidebar: #00212b;
+  --surface-sidebar-vibrancy: rgba(0, 33, 43, 0.78);
+  --surface-canvas: #002b36;
+  --surface-card: #073642;
+  --surface-subtle: #0c414f;
+  --surface-hover: #134d5c;
+  --surface-active: #1a5868;
+  --surface-elevated: #0a3c49;
+  --border-subtle: rgba(147, 161, 161, 0.16);
+  --border-strong: rgba(147, 161, 161, 0.30);
+  --text-primary: #eee8d5;
+  --text-secondary: #93a1a1;
+  --text-muted: #657b83;
+  --accent-pulse: #2aa198;
+  --accent-pulse-bg: rgba(42, 161, 152, 0.18);
+  --accent-cobalt: #268bd2;
+  --accent-cobalt-bg: rgba(38, 139, 210, 0.18);
+  --accent-amber: #b58900;
+  --accent-amber-bg: rgba(181, 137, 0, 0.18);
+  --accent-crimson: #dc322f;
+  --accent-crimson-bg: rgba(220, 50, 47, 0.18);
+}
+
+/* ================= 21. Rosé Pine (Dark) ================= */
+html[data-theme-preset="rose-pine"] {
+  color-scheme: dark;
+  --surface-base: #14121d;
+  --surface-sidebar: #191724;
+  --surface-sidebar-vibrancy: rgba(25, 23, 36, 0.76);
+  --surface-canvas: #1f1d2e;
+  --surface-card: #26233a;
+  --surface-subtle: #2e2a45;
+  --surface-hover: #363252;
+  --surface-active: #403d52;
+  --surface-elevated: #2a273f;
+  --border-subtle: rgba(224, 222, 244, 0.11);
+  --border-strong: rgba(224, 222, 244, 0.24);
+  --text-primary: #e0def4;
+  --text-secondary: #908caa;
+  --text-muted: #6e6a86;
+  --accent-pulse: #9ccfd8;
+  --accent-pulse-bg: rgba(156, 207, 216, 0.16);
+  --accent-cobalt: #c4a7e7;
+  --accent-cobalt-bg: rgba(196, 167, 231, 0.16);
+  --accent-amber: #f6c177;
+  --accent-amber-bg: rgba(246, 193, 119, 0.16);
+  --accent-crimson: #eb6f92;
+  --accent-crimson-bg: rgba(235, 111, 146, 0.16);
+}
+
+/* ================= 22. Kanagawa Wave (Dark) ================= */
+html[data-theme-preset="kanagawa-wave"] {
+  color-scheme: dark;
+  --surface-base: #121218;
+  --surface-sidebar: #16161d;
+  --surface-sidebar-vibrancy: rgba(22, 22, 29, 0.76);
+  --surface-canvas: #1f1f28;
+  --surface-card: #2a2a37;
+  --surface-subtle: #323241;
+  --surface-hover: #3b3b4c;
+  --surface-active: #2d4f67;
+  --surface-elevated: #2d2d3b;
+  --border-subtle: rgba(220, 215, 186, 0.11);
+  --border-strong: rgba(220, 215, 186, 0.24);
+  --text-primary: #dcd7ba;
+  --text-secondary: #c8c093;
+  --text-muted: #727169;
+  --accent-pulse: #98bb6c;
+  --accent-pulse-bg: rgba(152, 187, 108, 0.16);
+  --accent-cobalt: #7e9cd8;
+  --accent-cobalt-bg: rgba(126, 156, 216, 0.16);
+  --accent-amber: #e6c384;
+  --accent-amber-bg: rgba(230, 195, 132, 0.16);
+  --accent-crimson: #e46876;
+  --accent-crimson-bg: rgba(228, 104, 118, 0.16);
+}
+
+/* ================= 23. Everforest Dark (Dark) ================= */
+html[data-theme-preset="everforest-dark"] {
+  color-scheme: dark;
+  --surface-base: #232a2e;
+  --surface-sidebar: #272e33;
+  --surface-sidebar-vibrancy: rgba(39, 46, 51, 0.78);
+  --surface-canvas: #2d353b;
+  --surface-card: #343f44;
+  --surface-subtle: #3d484d;
+  --surface-hover: #475258;
+  --surface-active: #425047;
+  --surface-elevated: #384348;
+  --border-subtle: rgba(211, 198, 170, 0.11);
+  --border-strong: rgba(211, 198, 170, 0.23);
+  --text-primary: #d3c6aa;
+  --text-secondary: #a7b0a5;
+  --text-muted: #7a8478;
+  --accent-pulse: #a7c080;
+  --accent-pulse-bg: rgba(167, 192, 128, 0.16);
+  --accent-cobalt: #7fbbb3;
+  --accent-cobalt-bg: rgba(127, 187, 179, 0.16);
+  --accent-amber: #dbbc7f;
+  --accent-amber-bg: rgba(219, 188, 127, 0.16);
+  --accent-crimson: #e67e80;
+  --accent-crimson-bg: rgba(230, 126, 128, 0.16);
+}
+
+/* ================= 24. Night Owl (Dark) ================= */
+html[data-theme-preset="night-owl"] {
+  color-scheme: dark;
+  --surface-base: #010d17;
+  --surface-sidebar: #01111d;
+  --surface-sidebar-vibrancy: rgba(1, 17, 29, 0.78);
+  --surface-canvas: #011627;
+  --surface-card: #0b253a;
+  --surface-subtle: #112d45;
+  --surface-hover: #173754;
+  --surface-active: #1d3b53;
+  --surface-elevated: #0e2940;
+  --border-subtle: rgba(130, 170, 255, 0.14);
+  --border-strong: rgba(130, 170, 255, 0.28);
+  --text-primary: #d6deeb;
+  --text-secondary: #98aec7;
+  --text-muted: #637777;
+  --accent-pulse: #22da6e;
+  --accent-pulse-bg: rgba(34, 218, 110, 0.15);
+  --accent-cobalt: #82aaff;
+  --accent-cobalt-bg: rgba(130, 170, 255, 0.16);
+  --accent-amber: #ecc48d;
+  --accent-amber-bg: rgba(236, 196, 141, 0.16);
+  --accent-crimson: #ef5350;
+  --accent-crimson-bg: rgba(239, 83, 80, 0.16);
+}
+
+/* ================= 25. Ayu Mirage (Dark) ================= */
+html[data-theme-preset="ayu-mirage"] {
+  color-scheme: dark;
+  --surface-base: #161a23;
+  --surface-sidebar: #1a1f29;
+  --surface-sidebar-vibrancy: rgba(26, 31, 41, 0.76);
+  --surface-canvas: #1f2430;
+  --surface-card: #252b38;
+  --surface-subtle: #2c3342;
+  --surface-hover: #333c4d;
+  --surface-active: #344054;
+  --surface-elevated: #282f3e;
+  --border-subtle: rgba(203, 204, 198, 0.11);
+  --border-strong: rgba(203, 204, 198, 0.22);
+  --text-primary: #cbccc6;
+  --text-secondary: #9aa3b2;
+  --text-muted: #707a8c;
+  --accent-pulse: #bae67e;
+  --accent-pulse-bg: rgba(186, 230, 126, 0.15);
+  --accent-cobalt: #73d0ff;
+  --accent-cobalt-bg: rgba(115, 208, 255, 0.16);
+  --accent-amber: #ffcc66;
+  --accent-amber-bg: rgba(255, 204, 102, 0.16);
+  --accent-crimson: #f28779;
+  --accent-crimson-bg: rgba(242, 135, 121, 0.16);
+}
+
+/* ================= 26. Material Ocean (Dark) ================= */
+html[data-theme-preset="material-ocean"] {
+  color-scheme: dark;
+  --surface-base: #06080c;
+  --surface-sidebar: #090b10;
+  --surface-sidebar-vibrancy: rgba(9, 11, 16, 0.78);
+  --surface-canvas: #0f111a;
+  --surface-card: #181c2a;
+  --surface-subtle: #1e2334;
+  --surface-hover: #252c40;
+  --surface-active: #28314a;
+  --surface-elevated: #1c2030;
+  --border-subtle: rgba(143, 147, 162, 0.14);
+  --border-strong: rgba(143, 147, 162, 0.28);
+  --text-primary: #eeffff;
+  --text-secondary: #a6accd;
+  --text-muted: #676e95;
+  --accent-pulse: #c3e88d;
+  --accent-pulse-bg: rgba(195, 232, 141, 0.15);
+  --accent-cobalt: #82aaff;
+  --accent-cobalt-bg: rgba(130, 170, 255, 0.16);
+  --accent-amber: #ffcb6b;
+  --accent-amber-bg: rgba(255, 203, 107, 0.16);
+  --accent-crimson: #f07178;
+  --accent-crimson-bg: rgba(240, 113, 120, 0.16);
+}
+
+/* ================= 27. Catppuccin Macchiato (Dark) ================= */
+html[data-theme-preset="catppuccin-macchiato"] {
+  color-scheme: dark;
+  --surface-base: #181926;
+  --surface-sidebar: #1e2030;
+  --surface-sidebar-vibrancy: rgba(30, 32, 48, 0.76);
+  --surface-canvas: #24273a;
+  --surface-card: #2c3047;
+  --surface-subtle: #363a4f;
+  --surface-hover: #40455e;
+  --surface-active: #494d64;
+  --surface-elevated: #31354e;
+  --border-subtle: rgba(202, 211, 245, 0.12);
+  --border-strong: rgba(202, 211, 245, 0.24);
+  --text-primary: #cad3f5;
+  --text-secondary: #a5adcb;
+  --text-muted: #8087a2;
+  --accent-pulse: #a6da95;
+  --accent-pulse-bg: rgba(166, 218, 149, 0.15);
+  --accent-cobalt: #8aadf4;
+  --accent-cobalt-bg: rgba(138, 173, 244, 0.16);
+  --accent-amber: #eed49f;
+  --accent-amber-bg: rgba(238, 212, 159, 0.16);
+  --accent-crimson: #ed8796;
+  --accent-crimson-bg: rgba(237, 135, 150, 0.16);
+}
+
+/* ================= 28. Vesper Dark (Dark) ================= */
+html[data-theme-preset="vesper-dark"] {
+  color-scheme: dark;
+  --surface-base: #0b0b0b;
+  --surface-sidebar: #101010;
+  --surface-sidebar-vibrancy: rgba(16, 16, 16, 0.80);
+  --surface-canvas: #141414;
+  --surface-card: #1c1c1c;
+  --surface-subtle: #242424;
+  --surface-hover: #2d2d2d;
+  --surface-active: #343434;
+  --surface-elevated: #202020;
+  --border-subtle: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.20);
+  --text-primary: #f2f2f2;
+  --text-secondary: #b0b0b0;
+  --text-muted: #7e7e7e;
+  --accent-pulse: #99ffe4;
+  --accent-pulse-bg: rgba(153, 255, 228, 0.14);
+  --accent-cobalt: #a0a0a0;
+  --accent-cobalt-bg: rgba(160, 160, 160, 0.16);
+  --accent-amber: #ffc799;
+  --accent-amber-bg: rgba(255, 199, 153, 0.15);
+  --accent-crimson: #ff8080;
+  --accent-crimson-bg: rgba(255, 128, 128, 0.16);
+}
+
+/* ================= 29. SynthWave '84 (Dark) ================= */
+html[data-theme-preset="synthwave-84"] {
+  color-scheme: dark;
+  --surface-base: #1a1228;
+  --surface-sidebar: #201730;
+  --surface-sidebar-vibrancy: rgba(32, 23, 48, 0.76);
+  --surface-canvas: #262335;
+  --surface-card: #2f2a42;
+  --surface-subtle: #37314e;
+  --surface-hover: #423b5c;
+  --surface-active: #4d3e6b;
+  --surface-elevated: #332e47;
+  --border-subtle: rgba(255, 126, 219, 0.16);
+  --border-strong: rgba(54, 249, 246, 0.30);
+  --text-primary: #f8f8f2;
+  --text-secondary: #c9c0e6;
+  --text-muted: #848bbd;
+  --accent-pulse: #72f1b8;
+  --accent-pulse-bg: rgba(114, 241, 184, 0.15);
+  --accent-cobalt: #36f9f6;
+  --accent-cobalt-bg: rgba(54, 249, 246, 0.15);
+  --accent-amber: #fede5d;
+  --accent-amber-bg: rgba(254, 222, 93, 0.16);
+  --accent-crimson: #fe4450;
+  --accent-crimson-bg: rgba(254, 68, 80, 0.17);
+}
+
+/* ================= 30. Everforest Light (Light) ================= */
+html[data-theme-preset="everforest-light"] {
+  color-scheme: light;
+  --surface-base: #eae4ca;
+  --surface-sidebar: #efebd4;
+  --surface-sidebar-vibrancy: rgba(239, 235, 212, 0.74);
+  --surface-canvas: #fdf6e3;
+  --surface-card: #fffbf0;
+  --surface-subtle: #f4f0d9;
+  --surface-hover: #e6e2cc;
+  --surface-active: #dce3c8;
+  --surface-elevated: #fffdf5;
+  --border-subtle: rgba(92, 106, 114, 0.16);
+  --border-strong: rgba(92, 106, 114, 0.30);
+  --text-primary: #4b565c;
+  --text-secondary: #5c6a72;
+  --text-muted: #829181;
+  --accent-pulse: #8da101;
+  --accent-pulse-bg: rgba(141, 161, 1, 0.13);
+  --accent-cobalt: #3a94c5;
+  --accent-cobalt-bg: rgba(58, 148, 197, 0.13);
+  --accent-amber: #dfa000;
+  --accent-amber-bg: rgba(223, 160, 0, 0.14);
+  --accent-crimson: #f85552;
+  --accent-crimson-bg: rgba(248, 85, 82, 0.12);
+}
+
+/* ================= 31. Kanagawa Lotus (Light) ================= */
+html[data-theme-preset="kanagawa-lotus"] {
+  color-scheme: light;
+  --surface-base: #ded190;
+  --surface-sidebar: #e7dba0;
+  --surface-sidebar-vibrancy: rgba(231, 219, 160, 0.74);
+  --surface-canvas: #f2ecbc;
+  --surface-card: #faf5d7;
+  --surface-subtle: #ebe3af;
+  --surface-hover: #e1d89e;
+  --surface-active: #d5daa8;
+  --surface-elevated: #fdf9e2;
+  --border-subtle: rgba(84, 84, 100, 0.16);
+  --border-strong: rgba(84, 84, 100, 0.30);
+  --text-primary: #434357;
+  --text-secondary: #545464;
+  --text-muted: #8a8980;
+  --accent-pulse: #6f894e;
+  --accent-pulse-bg: rgba(111, 137, 78, 0.13);
+  --accent-cobalt: #4d699b;
+  --accent-cobalt-bg: rgba(77, 105, 155, 0.13);
+  --accent-amber: #de9800;
+  --accent-amber-bg: rgba(222, 152, 0, 0.15);
+  --accent-crimson: #c84053;
+  --accent-crimson-bg: rgba(200, 64, 83, 0.12);
+}
+
+/* ================= 32. Ayu Light (Light) ================= */
+html[data-theme-preset="ayu-light"] {
+  color-scheme: light;
+  --surface-base: #eceeef;
+  --surface-sidebar: #f3f4f5;
+  --surface-sidebar-vibrancy: rgba(243, 244, 245, 0.72);
+  --surface-canvas: #fafafa;
+  --surface-card: #ffffff;
+  --surface-subtle: #f1f3f5;
+  --surface-hover: #e7eaee;
+  --surface-active: #dcebfb;
+  --surface-elevated: #ffffff;
+  --border-subtle: #e0e3e7;
+  --border-strong: #c2c8d0;
+  --text-primary: #444b54;
+  --text-secondary: #68707a;
+  --text-muted: #8a9199;
+  --accent-pulse: #6cbf43;
+  --accent-pulse-bg: rgba(108, 191, 67, 0.13);
+  --accent-cobalt: #399ee6;
+  --accent-cobalt-bg: rgba(57, 158, 230, 0.13);
+  --accent-amber: #f2ae49;
+  --accent-amber-bg: rgba(242, 174, 73, 0.15);
+  --accent-crimson: #f07171;
+  --accent-crimson-bg: rgba(240, 113, 113, 0.13);
+}
+
+/* ================= 33. Night Owl Light (Light) ================= */
+html[data-theme-preset="night-owl-light"] {
+  color-scheme: light;
+  --surface-base: #e7e9ec;
+  --surface-sidebar: #f0f0f0;
+  --surface-sidebar-vibrancy: rgba(240, 240, 240, 0.72);
+  --surface-canvas: #fbfbfb;
+  --surface-card: #ffffff;
+  --surface-subtle: #f2f4f7;
+  --surface-hover: #e7ebf2;
+  --surface-active: #dbe7fc;
+  --surface-elevated: #ffffff;
+  --border-subtle: #dce0e6;
+  --border-strong: #bcc4d0;
+  --text-primary: #303a4c;
+  --text-secondary: #526074;
+  --text-muted: #7a869a;
+  --accent-pulse: #2aa298;
+  --accent-pulse-bg: rgba(42, 162, 152, 0.12);
+  --accent-cobalt: #4876d6;
+  --accent-cobalt-bg: rgba(72, 118, 214, 0.12);
+  --accent-amber: #c96765;
+  --accent-amber-bg: rgba(201, 103, 101, 0.13);
+  --accent-crimson: #de3d3b;
+  --accent-crimson-bg: rgba(222, 61, 59, 0.12);
+}
+
+/* ================= 34. Material Lighter (Light) ================= */
+html[data-theme-preset="material-lighter"] {
+  color-scheme: light;
+  --surface-base: #e6e9ec;
+  --surface-sidebar: #eef0f2;
+  --surface-sidebar-vibrancy: rgba(238, 240, 242, 0.72);
+  --surface-canvas: #fafafa;
+  --surface-card: #ffffff;
+  --surface-subtle: #f2f4f6;
+  --surface-hover: #e7eaee;
+  --surface-active: #dde7f6;
+  --surface-elevated: #ffffff;
+  --border-subtle: #dfe3e6;
+  --border-strong: #c0c7cd;
+  --text-primary: #3f535d;
+  --text-secondary: #607580;
+  --text-muted: #90a4ae;
+  --accent-pulse: #91b859;
+  --accent-pulse-bg: rgba(145, 184, 89, 0.14);
+  --accent-cobalt: #6182b8;
+  --accent-cobalt-bg: rgba(97, 130, 184, 0.14);
+  --accent-amber: #f6a434;
+  --accent-amber-bg: rgba(246, 164, 52, 0.14);
+  --accent-crimson: #e53935;
+  --accent-crimson-bg: rgba(229, 57, 53, 0.12);
+}
+
+/* ================= 35. GitHub Soft Light (Light) ================= */
+html[data-theme-preset="github-soft-light"] {
+  color-scheme: light;
+  --surface-base: #e2e6ec;
+  --surface-sidebar: #eaedf1;
+  --surface-sidebar-vibrancy: rgba(234, 237, 241, 0.72);
+  --surface-canvas: #f3f5f8;
+  --surface-card: #fbfcfd;
+  --surface-subtle: #ebeff4;
+  --surface-hover: #e1e6ed;
+  --surface-active: #d7e8fb;
+  --surface-elevated: #ffffff;
+  --border-subtle: #cfd6df;
+  --border-strong: #adb7c4;
+  --text-primary: #1f2328;
+  --text-secondary: #535c66;
+  --text-muted: #6e7781;
+  --accent-pulse: #1a7f37;
+  --accent-pulse-bg: rgba(26, 127, 55, 0.11);
+  --accent-cobalt: #0969da;
+  --accent-cobalt-bg: rgba(9, 105, 218, 0.11);
+  --accent-amber: #9a6700;
+  --accent-amber-bg: rgba(154, 103, 0, 0.12);
+  --accent-crimson: #cf222e;
+  --accent-crimson-bg: rgba(207, 34, 46, 0.11);
+}
+
+/* ================= 36. Quiet Light (Light) ================= */
+html[data-theme-preset="quiet-light"] {
+  color-scheme: light;
+  --surface-base: #e4e0eb;
+  --surface-sidebar: #edeaf2;
+  --surface-sidebar-vibrancy: rgba(237, 234, 242, 0.74);
+  --surface-canvas: #f5f5f5;
+  --surface-card: #ffffff;
+  --surface-subtle: #efedf4;
+  --surface-hover: #e5e1ee;
+  --surface-active: #e2d9f3;
+  --surface-elevated: #ffffff;
+  --border-subtle: rgba(122, 62, 157, 0.14);
+  --border-strong: rgba(122, 62, 157, 0.26);
+  --text-primary: #333333;
+  --text-secondary: #5c5866;
+  --text-muted: #8b8596;
+  --accent-pulse: #448c27;
+  --accent-pulse-bg: rgba(68, 140, 39, 0.12);
+  --accent-cobalt: #7a3e9d;
+  --accent-cobalt-bg: rgba(122, 62, 157, 0.13);
+  --accent-amber: #ab6526;
+  --accent-amber-bg: rgba(171, 101, 38, 0.13);
+  --accent-crimson: #aa3731;
+  --accent-crimson-bg: rgba(170, 55, 49, 0.12);
+}
+
+/* ================= 37. Flexoki Light (Light) ================= */
+html[data-theme-preset="flexoki-light"] {
+  color-scheme: light;
+  --surface-base: #e6e4d9;
+  --surface-sidebar: #f2f0e5;
+  --surface-sidebar-vibrancy: rgba(242, 240, 229, 0.74);
+  --surface-canvas: #fffcf0;
+  --surface-card: #ffffff;
+  --surface-subtle: #f5f2e6;
+  --surface-hover: #ebe8da;
+  --surface-active: #e3e8ee;
+  --surface-elevated: #fffef9;
+  --border-subtle: rgba(16, 15, 15, 0.12);
+  --border-strong: rgba(16, 15, 15, 0.24);
+  --text-primary: #100f0f;
+  --text-secondary: #575653;
+  --text-muted: #878580;
+  --accent-pulse: #66800b;
+  --accent-pulse-bg: rgba(102, 128, 11, 0.12);
+  --accent-cobalt: #205ea6;
+  --accent-cobalt-bg: rgba(32, 94, 166, 0.12);
+  --accent-amber: #ad8301;
+  --accent-amber-bg: rgba(173, 131, 1, 0.14);
+  --accent-crimson: #af3029;
+  --accent-crimson-bg: rgba(175, 48, 41, 0.12);
+}
+
+/* ================= 38. Blossom / Sakura Light (Light) ================= */
+html[data-theme-preset="blossom-light"] {
+  color-scheme: light;
+  --surface-base: #eee2e8;
+  --surface-sidebar: #f6edf2;
+  --surface-sidebar-vibrancy: rgba(246, 237, 242, 0.74);
+  --surface-canvas: #fdf8fa;
+  --surface-card: #ffffff;
+  --surface-subtle: #f8eff4;
+  --surface-hover: #f1e3eb;
+  --surface-active: #eadbf5;
+  --surface-elevated: #ffffff;
+  --border-subtle: rgba(128, 90, 213, 0.13);
+  --border-strong: rgba(128, 90, 213, 0.25);
+  --text-primary: #3b2d38;
+  --text-secondary: #685565;
+  --text-muted: #998295;
+  --accent-pulse: #2f855a;
+  --accent-pulse-bg: rgba(47, 133, 90, 0.12);
+  --accent-cobalt: #805ad5;
+  --accent-cobalt-bg: rgba(128, 90, 213, 0.13);
+  --accent-amber: #c05621;
+  --accent-amber-bg: rgba(192, 86, 33, 0.13);
+  --accent-crimson: #d53f8c;
+  --accent-crimson-bg: rgba(213, 63, 140, 0.12);
+}
+
+/* ================= 39. Iceberg Light (Light) ================= */
+html[data-theme-preset="iceberg-light"] {
+  color-scheme: light;
+  --surface-base: #d4d9e4;
+  --surface-sidebar: #dfe3ed;
+  --surface-sidebar-vibrancy: rgba(223, 227, 237, 0.74);
+  --surface-canvas: #e8e9ec;
+  --surface-card: #f5f6f9;
+  --surface-subtle: #dde1eb;
+  --surface-hover: #d2d7e3;
+  --surface-active: #cad6eb;
+  --surface-elevated: #fafbfd;
+  --border-subtle: rgba(45, 83, 158, 0.14);
+  --border-strong: rgba(45, 83, 158, 0.27);
+  --text-primary: #2d3448;
+  --text-secondary: #4e5772;
+  --text-muted: #78829e;
+  --accent-pulse: #668e3d;
+  --accent-pulse-bg: rgba(102, 142, 61, 0.13);
+  --accent-cobalt: #2d539e;
+  --accent-cobalt-bg: rgba(45, 83, 158, 0.13);
+  --accent-amber: #c57339;
+  --accent-amber-bg: rgba(197, 115, 57, 0.14);
+  --accent-crimson: #cc517a;
+  --accent-crimson-bg: rgba(204, 81, 122, 0.12);
 }

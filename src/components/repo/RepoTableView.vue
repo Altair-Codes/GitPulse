@@ -6,10 +6,12 @@ import StatusBadge from "@/components/common/StatusBadge.vue";
 import QuickOpenMenu from "@/components/common/QuickOpenMenu.vue";
 import IdeaRefPillGroup from "@/components/graph/IdeaRefPillGroup.vue";
 import { formatRelativeTime } from "@/composables/useRelativeTime";
+import { useDensity } from "@/composables/useDensity";
 import { useRepositoriesStore } from "@/stores/repositories";
 import type { RepoListQuery, RepoSummary } from "@/types/ipc";
 
 const repoStore = useRepositoriesStore();
+const { layoutDensity, densityMetrics } = useDensity();
 
 export interface TableColumnsConfig {
   path: boolean;
@@ -42,9 +44,17 @@ const rowVirtualizer = useVirtualizer(
   computed(() => ({
     count: props.repositories.length,
     getScrollElement: () => scrollContainerRef.value,
-    estimateSize: () => 46,
+    estimateSize: () => densityMetrics.value.tableRowH,
     overscan: 12,
   }))
+);
+
+watch(
+  layoutDensity,
+  () => {
+    rowVirtualizer.value.measure();
+  },
+  { flush: "post" }
 );
 
 const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems());
@@ -112,8 +122,8 @@ function shortenPath(p: string): string {
   <div class="gp-table-root flex h-full min-h-0 flex-col">
     <!-- Sticky Header -->
     <div
-      class="flex h-8 shrink-0 items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 px-4 text-[11px] font-medium text-[var(--text-muted)]"
-      :style="scrollbarWidth ? { paddingRight: `calc(1rem + ${scrollbarWidth}px)` } : undefined"
+      class="flex h-[var(--gp-table-header-h)] shrink-0 items-center gap-[var(--gp-table-col-gap)] border-b border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 px-[var(--gp-table-px)] text-[11px] font-medium text-[var(--text-muted)]"
+      :style="scrollbarWidth ? { paddingRight: `calc(var(--gp-table-px) + ${scrollbarWidth}px)` } : undefined"
     >
       <button
         type="button"
@@ -154,7 +164,7 @@ function shortenPath(p: string): string {
           <div
             role="button"
             tabindex="0"
-            class="group flex h-[46px] cursor-pointer items-center gap-3 border-b border-[var(--border-subtle)]/60 px-4 transition-colors"
+            class="group flex h-[var(--gp-table-row-h)] cursor-pointer items-center gap-[var(--gp-table-col-gap)] border-b border-[var(--border-subtle)]/60 px-[var(--gp-table-px)] transition-colors"
             :class="
               selectedRepoId === repositories[vRow.index].id
                 ? 'bg-[var(--surface-active)]'
@@ -208,7 +218,7 @@ function shortenPath(p: string): string {
               </div>
               <div
                 v-if="columns.path"
-                class="gp-path-text truncate font-mono text-[10.5px] opacity-90"
+                class="gp-path-text mt-[var(--gp-table-row-sub-mt)] truncate font-mono text-[10.5px] opacity-90"
                 :title="repositories[vRow.index].rootPath"
               >
                 {{ shortenPath(repositories[vRow.index].rootPath) }}
@@ -352,12 +362,14 @@ function shortenPath(p: string): string {
 .gp-col-fetch {
   display: none;
   flex-shrink: 0;
-  width: 76px;
+  width: var(--gp-col-fetch-w);
+  overflow: hidden;
 }
 
 .gp-col-time {
   flex-shrink: 0;
-  width: 76px;
+  width: var(--gp-col-time-w);
+  overflow: hidden;
 }
 
 .gp-col-actions {
@@ -378,7 +390,7 @@ function shortenPath(p: string): string {
   }
 }
 
-@container (min-width: 1000px) {
+@container (min-width: 1060px) {
   .gp-col-fetch {
     display: flex;
   }

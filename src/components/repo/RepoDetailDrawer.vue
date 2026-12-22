@@ -228,7 +228,7 @@ async function handleGroupChange(e: Event) {
         @mousedown="startResize"
       />
       <!-- Top Header -->
-      <div class="flex items-start justify-between gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3.5">
+      <div class="flex items-start justify-between gap-2.5 border-b border-[var(--border-subtle)] px-[var(--gp-drawer-px)] py-[var(--gp-drawer-header-py)]">
         <div class="min-w-0 flex-1">
           <div class="flex min-w-0 items-center gap-2">
             <h2 class="-ml-1 min-w-0 max-w-full">
@@ -308,7 +308,7 @@ async function handleGroupChange(e: Event) {
       <!-- Action Strip: Group, Favorite, Pin, Manual Fetch -->
       <div
         v-if="summary"
-        class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 px-4 py-2 text-[12px]"
+        class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2.5 border-b border-[var(--border-subtle)] bg-[var(--surface-subtle)]/50 px-[var(--gp-drawer-px)] py-[var(--gp-drawer-strip-py)] text-[12px]"
       >
         <div class="flex items-center gap-2">
           <select
@@ -464,7 +464,7 @@ async function handleGroupChange(e: Event) {
       </div>
 
       <!-- 5 Tabs -->
-      <div class="flex items-center gap-1 border-b border-[var(--border-subtle)] px-3 pt-2 text-[12px]">
+      <div class="flex items-center gap-1 border-b border-[var(--border-subtle)] px-[var(--gp-drawer-px)] pt-2 text-[12px]">
         <button
           v-for="tab in [
             { id: 'overview', label: '概览' },
@@ -498,7 +498,7 @@ async function handleGroupChange(e: Event) {
       </div>
 
       <!-- Tab Body -->
-      <div v-if="detail && summary" class="gp-scroll flex-1 p-4">
+      <div v-if="detail && summary" class="gp-scroll flex-1 p-[var(--gp-drawer-body-p)]">
         <!-- Tab 1: Overview -->
         <div v-if="activeTab === 'overview'" class="space-y-4">
           <div class="grid grid-cols-2 gap-2.5 text-[12px]">

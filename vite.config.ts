@@ -13,7 +13,7 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version || "0.7.4"),
+    __APP_VERSION__: JSON.stringify(pkg.version || "0.7.5"),
   },
   resolve: {
     alias: {

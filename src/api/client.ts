@@ -355,6 +355,7 @@ const MOCK_REPOS: RepoSummary[] = [
 let mockSettings: AppSettings = {
   theme: "dark",
   themePreset: "gitpulse-dark",
+  layoutDensity: "normal",
   vibrancyMode: "auto",
   pollIntervalSecs: 60,
   debounceMs: 700,

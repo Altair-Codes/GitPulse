@@ -9,6 +9,7 @@ import RepoContextMenu from "@/components/repo/RepoContextMenu.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import { useRepositoriesStore } from "@/stores/repositories";
 import { useAppStore } from "@/stores/app";
+import { useDensity } from "@/composables/useDensity";
 import type { RepoListQuery, RepoSummary } from "@/types/ipc";
 
 type ViewMode = "table" | "list" | "card";
@@ -31,6 +32,7 @@ function loadColumnsConfig(): TableColumnsConfig {
 
 const appStore = useAppStore();
 const repoStore = useRepositoriesStore();
+const { layoutDensity, densityMetrics } = useDensity();
 
 const viewMode = ref<ViewMode>(loadViewMode());
 const showColMenu = ref(false);
@@ -82,9 +84,17 @@ const rowVirtualizer = useVirtualizer(
   computed(() => ({
     count: list.value.length,
     getScrollElement: () => scrollContainerRef.value,
-    estimateSize: () => 64,
+    estimateSize: () => densityMetrics.value.listRowEstimate,
     overscan: 10,
   }))
+);
+
+watch(
+  layoutDensity,
+  () => {
+    rowVirtualizer.value.measure();
+  },
+  { flush: "post" }
 );
 
 const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems());
@@ -108,7 +118,7 @@ onMounted(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
     <!-- Filter Toolbar -->
-    <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] px-4 py-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-[var(--gp-toolbar-px)] py-[var(--gp-toolbar-py)]">
       <div class="flex flex-wrap items-center gap-1.5">
         <button
           v-for="tab in [
@@ -192,7 +202,7 @@ onMounted(() => {
             v-model="searchInput"
             type="text"
             placeholder="过滤仓库、分支、路径..."
-            class="h-7 w-52 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] pl-8 pr-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-cobalt)] focus:outline-none"
+            class="h-[var(--gp-control-h)] w-52 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] pl-8 pr-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-cobalt)] focus:outline-none"
           />
         </div>
 
@@ -214,7 +224,7 @@ onMounted(() => {
 
         <button
           type="button"
-          class="gp-pressable inline-flex h-7 items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+          class="gp-pressable inline-flex h-[var(--gp-control-h)] items-center gap-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
           @click="addingGroup = !addingGroup"
         >
           <FolderPlus class="h-3.5 w-3.5" />
@@ -256,7 +266,7 @@ onMounted(() => {
         <div v-if="viewMode === 'table'" class="relative">
           <button
             type="button"
-            class="gp-pressable inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+            class="gp-pressable inline-flex h-[var(--gp-control-h)] w-[var(--gp-control-h)] items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
             title="配置显示列"
             @click="showColMenu = !showColMenu"
           >
@@ -264,7 +274,7 @@ onMounted(() => {
           </button>
           <div
             v-if="showColMenu"
-            class="absolute right-0 top-8 z-30 w-40 rounded-[var(--radius-item)] border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-2 shadow-[var(--shadow-popover)]"
+            class="absolute right-0 top-[calc(var(--gp-control-h)+4px)] z-30 w-40 rounded-[var(--radius-item)] border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-2 shadow-[var(--shadow-popover)]"
           >
             <div class="mb-1 text-[11px] font-medium text-[var(--text-muted)]">表格显示列</div>
             <label
@@ -292,7 +302,7 @@ onMounted(() => {
 
         <button
           type="button"
-          class="gp-pressable inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-60"
+          class="gp-pressable inline-flex h-[var(--gp-control-h)] w-[var(--gp-control-h)] items-center justify-center rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-60"
           :disabled="repoStore.refreshingAll"
           :title="repoStore.refreshingAll ? '正在刷新 Git 最新状态...' : '手动刷新当前 Git 最新状态'"
           :aria-label="repoStore.refreshingAll ? '正在刷新 Git 最新状态...' : '手动刷新当前 Git 最新状态'"

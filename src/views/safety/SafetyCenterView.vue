@@ -90,7 +90,7 @@ onMounted(() => {
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[1240px] space-y-4 p-5">
+    <div class="mx-auto max-w-[1240px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
       <!-- KPI Header Strip -->
       <section class="grid grid-cols-1 gap-3 @min-[560px]:grid-cols-3">
         <div class="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">

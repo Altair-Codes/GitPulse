@@ -802,6 +802,7 @@ pub fn default_commit_guideline_notes() -> String {
 pub struct AppSettings {
     pub theme: String,                 // system | light | dark
     pub theme_preset: String,          // e.g. gitpulse-dark | github-dark | idea-darcula | dracula | sublime-monokai | tokyo-night | gitpulse-light | github-light | idea-light | solarized-light
+    pub layout_density: String,        // compact | normal | relaxed
     pub vibrancy_mode: String,         // auto | enabled | disabled
     pub poll_interval_secs: u64,       // default 60
     pub debounce_ms: u64,              // default 700
@@ -831,6 +832,7 @@ impl Default for AppSettings {
         Self {
             theme: "system".to_string(),
             theme_preset: "gitpulse-dark".to_string(),
+            layout_density: "normal".to_string(),
             vibrancy_mode: "auto".to_string(),
             poll_interval_secs: 60,
             debounce_ms: 700,
