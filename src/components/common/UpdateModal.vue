@@ -85,7 +85,7 @@ function closeDialog() {
           <!-- Release Notes -->
           <div v-if="updaterStore.releaseNotes" class="space-y-1">
             <div class="text-[11px] font-medium text-[var(--text-muted)]">更新说明</div>
-            <div class="max-h-[190px] overflow-y-auto whitespace-pre-wrap rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-3 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+            <div class="gp-subscroll max-h-[220px] whitespace-pre-wrap rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-3 text-[12px] leading-relaxed text-[var(--text-secondary)]">
               {{ updaterStore.releaseNotes }}
             </div>
           </div>

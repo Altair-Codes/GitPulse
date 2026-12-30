@@ -729,7 +729,7 @@ onUnmounted(() => {
 
           <div class="flex min-h-0 flex-1 overflow-hidden">
             <!-- Left Files List -->
-            <div class="gp-scroll w-[clamp(180px,32%,250px)] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--surface-card)] p-2 text-[11.5px]">
+            <div class="gp-subscroll w-[clamp(180px,32%,250px)] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--surface-card)] p-2 text-[11.5px]">
               <button
                 type="button"
                 class="mb-1 flex w-full items-center justify-between rounded px-2 py-1 text-left"

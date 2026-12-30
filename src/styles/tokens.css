@@ -30,7 +30,7 @@
   --gp-table-px: 20px;
   --gp-table-col-gap: 16px;
   --gp-table-row-sub-mt: 3px;
-  --gp-col-fetch-w: 92px;
+  --gp-col-fetch-w: 118px;
   --gp-col-time-w: 118px;
   --gp-list-row-px: 16px;
   --gp-list-row-py: 13px;
@@ -111,7 +111,7 @@ html[data-density="compact"] {
   --gp-table-px: 16px;
   --gp-table-col-gap: 12px;
   --gp-table-row-sub-mt: 1px;
-  --gp-col-fetch-w: 84px;
+  --gp-col-fetch-w: 112px;
   --gp-col-time-w: 112px;
   --gp-list-row-px: 12px;
   --gp-list-row-py: 9px;
@@ -145,7 +145,7 @@ html[data-density="relaxed"] {
   --gp-table-px: 24px;
   --gp-table-col-gap: 20px;
   --gp-table-row-sub-mt: 5px;
-  --gp-col-fetch-w: 100px;
+  --gp-col-fetch-w: 126px;
   --gp-col-time-w: 126px;
   --gp-list-row-px: 20px;
   --gp-list-row-py: 17px;

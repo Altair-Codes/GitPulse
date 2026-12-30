@@ -122,7 +122,7 @@ function diffLineClass(line: string): string {
             </div>
             <pre
               v-else
-              class="overflow-x-auto rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-3 font-mono text-[11.5px] leading-relaxed selectable"
+              class="gp-hide-scrollbar overflow-x-auto rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-3 font-mono text-[11.5px] leading-relaxed selectable"
             ><div v-for="(line, i) in payload.diffText.split('\n')" :key="i" :class="diffLineClass(line)">{{ line || ' ' }}</div></pre>
           </template>
         </div>

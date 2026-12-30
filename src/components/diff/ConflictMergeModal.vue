@@ -213,7 +213,7 @@ async function handleSave(markStaged: boolean) {
           <!-- Conflict blocks quick resolver -->
           <div
             v-if="detail.blocks.length > 0"
-            class="max-h-[180px] space-y-2 overflow-y-auto rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-2.5"
+            class="gp-subscroll max-h-[220px] space-y-2 rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-2.5"
           >
             <div class="text-[11px] font-medium text-[var(--text-secondary)]">
               检测到 {{ detail.blocks.length }} 处冲突块（点击快速应用到下方结果）

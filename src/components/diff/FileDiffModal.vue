@@ -139,7 +139,7 @@ watch(
           <template v-else-if="diff">
             <div
               v-if="showHistory"
-              class="max-h-[190px] overflow-y-auto rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-3"
+              class="gp-subscroll max-h-[220px] rounded-[var(--radius-item)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/40 p-3"
             >
               <div class="mb-2 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-primary)]">
                 <History class="h-3.5 w-3.5 text-[var(--accent-cobalt)]" />

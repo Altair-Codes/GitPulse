@@ -180,7 +180,7 @@ onUnmounted(clearCopiedTimer);
 
 <template>
   <div class="gp-scroll min-h-0 flex-1 w-full">
-    <div class="mx-auto max-w-[1200px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
+    <div class="mx-auto max-w-[1600px] space-y-[var(--gp-section-gap)] p-[var(--gp-page-p)]">
       <!-- Top Back Bar -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <button

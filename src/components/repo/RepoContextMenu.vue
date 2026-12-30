@@ -182,7 +182,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeyDown));
           </div>
         </div>
 
-        <div class="max-h-[420px] space-y-2 overflow-y-auto p-2 text-[12px]">
+        <div class="gp-subscroll max-h-[420px] space-y-2 p-2 text-[12px]">
           <!-- Rename / Alias -->
           <div class="space-y-1.5">
             <button

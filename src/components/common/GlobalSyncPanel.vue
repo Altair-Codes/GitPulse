@@ -188,7 +188,7 @@ function goBatchHistory() {
         </div>
 
         <!-- Per-repo Results -->
-        <div class="max-h-[240px] space-y-1 overflow-y-auto px-3 py-2 text-[11px]">
+        <div class="gp-subscroll max-h-[260px] space-y-1 px-3 py-2 text-[11px]">
           <div
             v-if="displayItems.length === 0"
             class="py-6 text-center text-[11.5px] text-[var(--text-muted)]"

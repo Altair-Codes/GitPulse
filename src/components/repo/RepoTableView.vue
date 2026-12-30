@@ -390,7 +390,7 @@ function shortenPath(p: string): string {
   }
 }
 
-@container (min-width: 1060px) {
+@container (min-width: 1090px) {
   .gp-col-fetch {
     display: flex;
   }

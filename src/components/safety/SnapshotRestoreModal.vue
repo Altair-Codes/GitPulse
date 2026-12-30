@@ -246,7 +246,7 @@ async function handleRestore() {
                 <History class="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 恢复将影响的受跟踪文件摘要
               </div>
-              <pre class="max-h-36 overflow-y-auto font-mono text-[11px] text-[var(--text-secondary)]">{{ preview.trackedDiffSummary.join('\n') }}</pre>
+              <pre class="gp-subscroll max-h-48 font-mono text-[11px] text-[var(--text-secondary)]">{{ preview.trackedDiffSummary.join('\n') }}</pre>
             </div>
 
             <div class="flex items-start gap-2 rounded-[var(--radius-item)] border border-[var(--accent-pulse)]/30 bg-[var(--accent-pulse-bg)]/35 px-3 py-2 text-[11.5px] text-[var(--accent-pulse)]">

@@ -67,7 +67,7 @@ function selectFile(filePath: string | null) {
       </div>
 
       <!-- Changed Files List -->
-      <div class="gp-scroll max-h-[180px] border-b border-[var(--border-subtle)] p-2">
+      <div class="gp-subscroll max-h-[260px] border-b border-[var(--border-subtle)] p-2">
         <div class="mb-1 flex items-center justify-between px-2 text-[11px] text-[var(--text-muted)]">
           <span>变更文件 ({{ detail.files.length }})</span>
           <button

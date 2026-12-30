@@ -64,10 +64,10 @@ function handleWindowResize() {
 }
 
 const effectiveDrawerWidth = computed(() => {
-  const desired = repoStore.detailExpanded ? 680 : repoStore.drawerWidth;
+  const desired = repoStore.detailExpanded ? 820 : repoStore.drawerWidth;
   const maxAllowed = Math.max(
-    320,
-    Math.floor(viewportWidth.value * (repoStore.detailExpanded ? 0.62 : 0.48))
+    360,
+    Math.floor(viewportWidth.value * (repoStore.detailExpanded ? 0.68 : 0.56))
   );
   return Math.min(desired, maxAllowed);
 });

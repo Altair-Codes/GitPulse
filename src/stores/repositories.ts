@@ -24,12 +24,19 @@ import type {
   RepoTag,
 } from "@/types/ipc";
 
+const DRAWER_WIDTH_KEY = "gp-drawer-width-v2";
+
 function loadInitialDrawerWidth(): number {
-  const raw = typeof localStorage !== "undefined" ? Number(localStorage.getItem("gp-drawer-width")) : NaN;
-  if (!Number.isNaN(raw) && raw >= 360 && raw <= 760) {
-    return raw;
+  if (typeof localStorage === "undefined") return 520;
+  const savedV2 = Number(localStorage.getItem(DRAWER_WIDTH_KEY));
+  if (!Number.isNaN(savedV2) && savedV2 >= 400 && savedV2 <= 980) {
+    return savedV2;
   }
-  return 420;
+  const legacy = Number(localStorage.getItem("gp-drawer-width"));
+  if (!Number.isNaN(legacy) && legacy > 520 && legacy <= 980) {
+    return legacy;
+  }
+  return 520;
 }
 
 export const useRepositoriesStore = defineStore("repositories", () => {
@@ -92,10 +99,10 @@ export const useRepositoriesStore = defineStore("repositories", () => {
   }
 
   function setDrawerWidth(w: number) {
-    const clamped = Math.max(360, Math.min(760, Math.round(w)));
+    const clamped = Math.max(400, Math.min(980, Math.round(w)));
     drawerWidth.value = clamped;
     if (typeof localStorage !== "undefined") {
-      localStorage.setItem("gp-drawer-width", String(clamped));
+      localStorage.setItem(DRAWER_WIDTH_KEY, String(clamped));
     }
   }
 

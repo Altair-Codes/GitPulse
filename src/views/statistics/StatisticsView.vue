@@ -382,7 +382,7 @@ onUnmounted(() => {
           <span>多</span>
         </div>
       </div>
-      <div class="overflow-x-auto pb-1" @mouseleave="hideHeatmapTooltip" @scroll.passive="hideHeatmapTooltip">
+      <div class="gp-hide-scrollbar overflow-x-auto pb-1" @mouseleave="hideHeatmapTooltip" @scroll.passive="hideHeatmapTooltip">
         <div class="inline-flex gap-[3px]">
           <div v-for="(col, ci) in heatmapColumns" :key="ci" class="flex flex-col gap-[3px]">
             <template v-for="(cell, ri) in col" :key="ri">

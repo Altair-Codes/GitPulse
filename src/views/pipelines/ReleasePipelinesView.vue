@@ -289,7 +289,7 @@ onMounted(async () => {
         </button>
       </div>
 
-      <div class="gp-scroll flex-1 space-y-1.5 p-2.5">
+      <div class="gp-subscroll flex-1 space-y-1.5 p-2.5">
         <div
           v-if="pipeStore.pipelines.length === 0"
           class="space-y-2 rounded-[var(--radius-item)] border border-dashed border-[var(--border-subtle)] p-3 text-center text-[11.5px] text-[var(--text-muted)]"
@@ -827,7 +827,7 @@ onMounted(async () => {
                 placeholder="搜索仓库名称或路径..."
                 class="h-7 w-full rounded border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2.5 text-[11.5px] text-[var(--text-primary)]"
               />
-              <div class="max-h-[190px] divide-y divide-[var(--border-subtle)]/40 overflow-y-auto rounded border border-[var(--border-subtle)]">
+              <div class="gp-subscroll max-h-[260px] divide-y divide-[var(--border-subtle)]/40 rounded border border-[var(--border-subtle)]">
                 <label
                   v-for="r in editorFilteredRepos"
                   :key="r.id"

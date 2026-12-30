@@ -395,7 +395,7 @@ onMounted(async () => {
 
         <div
           v-if="batchStore.liveItems.length > 0"
-          class="mt-2 max-h-[120px] space-y-1 overflow-y-auto pr-1 text-[11px]"
+          class="gp-subscroll mt-2 max-h-[160px] space-y-1 text-[11px]"
         >
           <div
             v-for="it in batchStore.liveItems"

@@ -46,30 +46,34 @@
   font-variant-numeric: tabular-nums;
 }
 
-.gp-scroll {
+.gp-scroll,
+.gp-subscroll {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-.gp-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.gp-scroll::-webkit-scrollbar-track {
+.gp-scroll::-webkit-scrollbar,
+.gp-subscroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
   background: transparent;
 }
 
-.gp-scroll::-webkit-scrollbar-thumb {
-  background: oklch(0.55 0.01 255 / 0.25);
-  border-radius: 999px;
+.gp-hide-scrollbar {
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-@media (hover: hover) {
-  .gp-scroll::-webkit-scrollbar-thumb:hover {
-    background: oklch(0.55 0.01 255 / 0.45);
-  }
+.gp-hide-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
 }
 
 /* Native desktop focus ring */

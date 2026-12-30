@@ -219,7 +219,7 @@ function onKeyDown(e: KeyboardEvent) {
           </kbd>
         </div>
 
-        <div class="gp-scroll max-h-[340px] p-1.5">
+        <div class="gp-subscroll max-h-[340px] p-1.5">
           <div
             v-if="entries.length === 0"
             class="px-3 py-8 text-center text-[12px] text-[var(--text-muted)]"

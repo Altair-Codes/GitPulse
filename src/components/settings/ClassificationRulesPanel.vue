@@ -308,7 +308,7 @@ onMounted(loadRules);
       <div v-if="preview.items.length === 0" class="py-3 text-center text-[11.5px] text-[var(--text-muted)]">
         当前所有未锁定仓库与规则状态已一致，无待变更项。
       </div>
-      <div v-else class="gp-scroll max-h-60 space-y-1">
+      <div v-else class="gp-subscroll max-h-60 space-y-1">
         <div
           v-for="item in preview.items"
           :key="item.repositoryId"

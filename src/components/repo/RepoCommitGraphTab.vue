@@ -284,7 +284,7 @@ async function loadGraph(reset = true) {
     const page = await visualGitApi.getCommitGraph({
       repositoryId: props.repositoryId,
       branchFilter: branchFilter.value === "all" ? null : branchFilter.value,
-      limit: 35,
+      limit: 60,
       offset,
     });
     headOid.value = page.headOid;
@@ -566,7 +566,7 @@ onMounted(() => loadGraph(true));
         <!-- Expanded Inline Commit & Branch Detail Card -->
         <div
           v-if="expandedHash === row.node.hash"
-          class="space-y-2.5 border-t border-[var(--border-subtle)]/70 bg-[var(--surface-subtle)]/40 px-3 py-2.5 text-[11.5px]"
+          class="space-y-2.5 border-t border-[var(--border-subtle)]/70 bg-[var(--surface-subtle)]/40 px-3.5 py-3 text-[11.5px]"
         >
           <!-- Commit metadata + merge parent info -->
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -581,6 +581,12 @@ onMounted(() => loadGraph(true));
                 <Copy class="h-2.5 w-2.5" />
               </button>
               <span class="font-sans">{{ row.node.authorName }}</span>
+              <span
+                v-if="!loadingDiff && expandedFiles.length > 0"
+                class="rounded bg-[var(--surface-card)] px-1.5 py-0.5 font-sans tabular-nums text-[10.5px] text-[var(--text-muted)]"
+              >
+                {{ expandedFiles.length }} 个变更文件
+              </span>
               <span
                 v-if="row.node.isMerge"
                 class="inline-flex items-center gap-1 rounded bg-[var(--accent-cobalt-bg)]/50 px-1.5 py-0.5 font-sans text-[10.5px] text-[var(--accent-cobalt)]"
@@ -616,35 +622,41 @@ onMounted(() => loadGraph(true));
             <IdeaRefPillGroup :refs="getMergeContextRefs(row.node)" compact wrap />
           </div>
 
-          <!-- Changed files list -->
-          <div class="rounded border border-[var(--border-subtle)]/80 bg-[var(--surface-card)] p-2">
-            <div v-if="loadingDiff" class="py-2 text-center text-[11px] text-[var(--text-muted)]">
-              正在读取变更文件列表...
-            </div>
-            <div
-              v-else-if="expandedFiles.length === 0"
-              class="py-1.5 text-center text-[11px] text-[var(--text-muted)]"
+          <!-- Changed files list (single isolated scroll surface, hidden scrollbar) -->
+          <div
+            v-if="loadingDiff"
+            class="rounded-[var(--radius-item)] border border-[var(--border-subtle)]/80 bg-[var(--surface-card)] px-3 py-4 text-center text-[11.5px] text-[var(--text-muted)]"
+          >
+            正在读取变更文件列表...
+          </div>
+          <div
+            v-else-if="expandedFiles.length === 0"
+            class="rounded-[var(--radius-item)] border border-[var(--border-subtle)]/80 bg-[var(--surface-card)] px-3 py-3 text-center text-[11.5px] text-[var(--text-muted)]"
+          >
+            未检测到文本文件差异（空提交或仅元数据变更）
+          </div>
+          <div
+            v-else
+            class="gp-subscroll space-y-1 rounded-[var(--radius-item)] border border-[var(--border-subtle)]/85 bg-[var(--surface-card)] p-2"
+            :class="compact ? 'max-h-[360px]' : 'max-h-[460px]'"
+          >
+            <button
+              v-for="f in expandedFiles"
+              :key="f.path"
+              type="button"
+              class="flex w-full items-center justify-between gap-3 rounded-[var(--radius-pill)] px-2.5 py-1.5 text-left font-mono text-[11.5px] transition-colors duration-150 ease-out hover:bg-[var(--surface-hover)]"
+              :title="f.path"
+              @click.stop="openCommitDiffModal(row.node, f.path)"
             >
-              未检测到文本文件差异（空提交或仅元数据变更）
-            </div>
-            <div v-else class="max-h-[140px] space-y-0.5 overflow-y-auto">
-              <button
-                v-for="f in expandedFiles"
-                :key="f.path"
-                type="button"
-                class="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-mono text-[11px] hover:bg-[var(--surface-hover)]"
-                @click.stop="openCommitDiffModal(row.node, f.path)"
-              >
-                <span class="gp-path-text flex min-w-0 items-center gap-1.5 truncate">
-                  <FileCode2 class="h-3 w-3 shrink-0 opacity-75" />
-                  <span class="truncate">{{ f.path }}</span>
-                </span>
-                <span class="shrink-0 tabular-nums text-[10.5px]">
-                  <span class="text-[var(--accent-pulse)]">+{{ f.adds }}</span>
-                  <span class="ml-1 text-[var(--accent-crimson)]">-{{ f.dels }}</span>
-                </span>
-              </button>
-            </div>
+              <span class="gp-path-text flex min-w-0 flex-1 items-center gap-2 truncate">
+                <FileCode2 class="h-3.5 w-3.5 shrink-0 opacity-75" />
+                <span class="truncate">{{ f.path }}</span>
+              </span>
+              <span class="shrink-0 tabular-nums text-[11px]">
+                <span class="text-[var(--accent-pulse)]">+{{ f.adds }}</span>
+                <span class="ml-1.5 text-[var(--accent-crimson)]">-{{ f.dels }}</span>
+              </span>
+            </button>
           </div>
 
           <!-- Clean Chinese Action Strip (only visible when expanded!) -->
@@ -708,7 +720,7 @@ onMounted(() => loadGraph(true));
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
         @click.self="diffModalOpen = false"
       >
-        <div class="flex h-[84vh] w-full max-w-[1060px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-strong)] bg-[var(--surface-card)] shadow-[var(--shadow-popover)]">
+        <div class="flex h-[88vh] w-full max-w-[1320px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-strong)] bg-[var(--surface-card)] shadow-[var(--shadow-popover)]">
           <div class="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
             <h3 class="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
               {{ diffModalTitle }}

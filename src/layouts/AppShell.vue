@@ -84,31 +84,31 @@ const pendingCount = computed(
 );
 
 const navItems = computed(() => [
-  { path: "/", label: "全局概览", icon: LayoutDashboard, color: "#38bdf8", badge: null },
+  { path: "/", label: "全局概览", icon: LayoutDashboard, badge: null, badgeTone: "neutral" as const },
   {
     path: "/repositories",
     label: "所有仓库",
     icon: FolderGit2,
-    color: "#34d399",
     badge: repoStore.dashboard.totalRepositories || null,
+    badgeTone: "neutral" as const,
   },
-  { path: "/activity", label: "提交动态", icon: Activity, color: "#818cf8", badge: null },
-  { path: "/branches", label: "分支拓扑", icon: GitBranch, color: "#f59e0b", badge: null },
+  { path: "/activity", label: "提交动态", icon: Activity, badge: null, badgeTone: "neutral" as const },
+  { path: "/branches", label: "分支拓扑", icon: GitBranch, badge: null, badgeTone: "neutral" as const },
   {
     path: "/worktrees",
     label: "Worktree",
     icon: Layers,
-    color: "#2dd4bf",
     badge: repoStore.dashboard.activeWorktrees || null,
+    badgeTone: "neutral" as const,
   },
   {
     path: "/pending",
     label: "待处理",
     icon: AlertCircle,
-    color: "#fb7185",
     badge: pendingCount.value || null,
+    badgeTone: "amber" as const,
   },
-  { path: "/statistics", label: "开发统计", icon: BarChart3, color: "#a855f7", badge: null },
+  { path: "/statistics", label: "开发统计", icon: BarChart3, badge: null, badgeTone: "neutral" as const },
 ]);
 
 const devToolItems = computed(() => [
@@ -116,14 +116,13 @@ const devToolItems = computed(() => [
     path: "/safety",
     label: "安全快照",
     icon: ShieldCheck,
-    color: "#10b981",
     badge: safetyStore.overview.totalSnapshots || null,
   },
-  { path: "/stashes", label: "暂存栈", icon: Archive, color: "#06b6d4", badge: null },
-  { path: "/history", label: "操作历史", icon: History, color: "#60a5fa", badge: null },
-  { path: "/batch", label: "批量管理", icon: Boxes, color: "#14b8a6", badge: null },
-  { path: "/pipelines", label: "分支流水线", icon: Workflow, color: "#f97316", badge: null },
-  { path: "/conventions", label: "提交规范", icon: BookMarked, color: "#f472b6", badge: null },
+  { path: "/stashes", label: "暂存栈", icon: Archive, badge: null },
+  { path: "/history", label: "操作历史", icon: History, badge: null },
+  { path: "/batch", label: "批量管理", icon: Boxes, badge: null },
+  { path: "/pipelines", label: "分支流水线", icon: Workflow, badge: null },
+  { path: "/conventions", label: "提交规范", icon: BookMarked, badge: null },
 ]);
 
 const GROUP_FOLDER_PALETTE = ["#38bdf8", "#34d399", "#f59e0b", "#a78bfa", "#f472b6", "#2dd4bf"];
@@ -223,8 +222,7 @@ onUnmounted(() => {
       >
         <div class="flex min-w-0 items-center gap-2.5">
           <div
-            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] shadow-xs"
-            style="background: linear-gradient(135deg, #10b981 0%, #06b6d4 52%, #6366f1 100%)"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--accent-pulse)] ring-1 ring-inset ring-white/15"
           >
             <svg class="h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
               <path
@@ -234,11 +232,11 @@ onUnmounted(() => {
                 stroke-linecap="round"
                 stroke-linejoin="round"
               />
-              <circle cx="19.5" cy="12" r="1.7" fill="#fde047" />
+              <circle cx="19.5" cy="12" r="1.7" fill="currentColor" />
             </svg>
           </div>
           <div v-if="!appStore.sidebarCollapsed" class="min-w-0">
-            <div class="truncate text-[13.5px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
+            <div class="truncate text-[13.5px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
               GitPulse
             </div>
           </div>
@@ -255,12 +253,12 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <!-- Navigation List -->
-      <nav class="gp-scroll flex flex-1 flex-col gap-[var(--gp-sidebar-section-gap)] px-2 py-1">
+      <!-- Navigation List (isolated scroll, hidden scrollbar, restrained single-accent craft) -->
+      <nav class="gp-subscroll flex flex-1 flex-col gap-[var(--gp-sidebar-section-gap)] px-2 py-1">
         <div>
           <div
             v-if="!appStore.sidebarCollapsed"
-            class="mb-1 px-2 text-[11px] font-medium text-[var(--text-muted)]"
+            class="mb-1.5 px-2.5 text-[10.5px] font-medium tracking-[0.06em] text-[var(--text-muted)]/85"
           >
             工作空间
           </div>
@@ -269,34 +267,51 @@ onUnmounted(() => {
               v-for="item in navItems"
               :key="item.path"
               type="button"
-              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] font-medium transition-colors"
+              class="gp-pressable group relative flex w-full items-center justify-between rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] transition-colors duration-150 ease-out"
               :class="[
-                route.path === item.path
-                  ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]',
+                route.path === item.path && !(item.path === '/repositories' && repoStore.activeQuery.groupId)
+                  ? 'bg-[var(--surface-active)] font-semibold text-[var(--text-primary)]'
+                  : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]',
                 appStore.sidebarCollapsed ? 'justify-center px-0' : '',
               ]"
               :title="appStore.sidebarCollapsed ? item.label : undefined"
-              @click="router.push(item.path)"
+              @click="
+                item.path === '/repositories'
+                  ? (repoStore.loadRepositories({ groupId: null }), router.push(item.path))
+                  : router.push(item.path)
+              "
             >
-              <div class="flex items-center gap-2.5">
-                <span
-                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] transition-all"
-                  :style="{
-                    color: item.color,
-                    backgroundColor:
-                      route.path === item.path
-                        ? `color-mix(in srgb, ${item.color} 20%, transparent)`
-                        : `color-mix(in srgb, ${item.color} 11%, transparent)`,
-                  }"
-                >
-                  <component :is="item.icon" class="h-3.5 w-3.5 shrink-0" />
-                </span>
-                <span v-if="!appStore.sidebarCollapsed">{{ item.label }}</span>
+              <span
+                v-if="
+                  route.path === item.path &&
+                  !(item.path === '/repositories' && repoStore.activeQuery.groupId) &&
+                  !appStore.sidebarCollapsed
+                "
+                class="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-r-full bg-[var(--accent-cobalt)]"
+              />
+              <div class="flex min-w-0 items-center gap-2.5">
+                <component
+                  :is="item.icon"
+                  class="h-4 w-4 shrink-0 transition-colors duration-150"
+                  :stroke-width="1.75"
+                  :class="
+                    route.path === item.path && !(item.path === '/repositories' && repoStore.activeQuery.groupId)
+                      ? 'text-[var(--accent-cobalt)]'
+                      : 'text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
+                  "
+                />
+                <span v-if="!appStore.sidebarCollapsed" class="truncate">{{ item.label }}</span>
               </div>
               <span
                 v-if="!appStore.sidebarCollapsed && item.badge"
-                class="rounded-[var(--radius-pill)] bg-[var(--surface-subtle)] px-1.5 py-0 font-mono tabular-nums text-[10px] text-[var(--text-secondary)]"
+                class="shrink-0 rounded-[var(--radius-pill)] px-1.5 py-0.5 font-mono tabular-nums text-[10px] leading-none font-medium"
+                :class="
+                  item.badgeTone === 'amber'
+                    ? 'bg-[var(--accent-amber-bg)] text-[var(--accent-amber)]'
+                    : route.path === item.path
+                      ? 'bg-[var(--surface-card)] text-[var(--text-primary)]'
+                      : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)]'
+                "
               >
                 {{ item.badge }}
               </span>
@@ -308,7 +323,7 @@ onUnmounted(() => {
         <div>
           <div
             v-if="!appStore.sidebarCollapsed"
-            class="mb-1 px-2 text-[11px] font-medium text-[var(--text-muted)]"
+            class="mb-1.5 px-2.5 text-[10.5px] font-medium tracking-[0.06em] text-[var(--text-muted)]/85"
           >
             开发工具
           </div>
@@ -317,34 +332,41 @@ onUnmounted(() => {
               v-for="item in devToolItems"
               :key="item.path"
               type="button"
-              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] font-medium transition-colors"
+              class="gp-pressable group relative flex w-full items-center justify-between rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] transition-colors duration-150 ease-out"
               :class="[
                 route.path === item.path
-                  ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]',
+                  ? 'bg-[var(--surface-active)] font-semibold text-[var(--text-primary)]'
+                  : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]',
                 appStore.sidebarCollapsed ? 'justify-center px-0' : '',
               ]"
               :title="appStore.sidebarCollapsed ? item.label : undefined"
               @click="router.push(item.path)"
             >
-              <div class="flex items-center gap-2.5">
-                <span
-                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] transition-all"
-                  :style="{
-                    color: item.color,
-                    backgroundColor:
-                      route.path === item.path
-                        ? `color-mix(in srgb, ${item.color} 20%, transparent)`
-                        : `color-mix(in srgb, ${item.color} 11%, transparent)`,
-                  }"
-                >
-                  <component :is="item.icon" class="h-3.5 w-3.5 shrink-0" />
-                </span>
-                <span v-if="!appStore.sidebarCollapsed">{{ item.label }}</span>
+              <span
+                v-if="route.path === item.path && !appStore.sidebarCollapsed"
+                class="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-r-full bg-[var(--accent-cobalt)]"
+              />
+              <div class="flex min-w-0 items-center gap-2.5">
+                <component
+                  :is="item.icon"
+                  class="h-4 w-4 shrink-0 transition-colors duration-150"
+                  :stroke-width="1.75"
+                  :class="
+                    route.path === item.path
+                      ? 'text-[var(--accent-cobalt)]'
+                      : 'text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
+                  "
+                />
+                <span v-if="!appStore.sidebarCollapsed" class="truncate">{{ item.label }}</span>
               </div>
               <span
                 v-if="!appStore.sidebarCollapsed && item.badge"
-                class="rounded-[var(--radius-pill)] bg-[var(--surface-subtle)] px-1.5 py-0 font-mono tabular-nums text-[10px] text-[var(--text-secondary)]"
+                class="shrink-0 rounded-[var(--radius-pill)] px-1.5 py-0.5 font-mono tabular-nums text-[10px] leading-none font-medium"
+                :class="
+                  route.path === item.path
+                    ? 'bg-[var(--surface-card)] text-[var(--text-primary)]'
+                    : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)]'
+                "
               >
                 {{ item.badge }}
               </span>
@@ -354,7 +376,7 @@ onUnmounted(() => {
 
         <!-- Custom Groups -->
         <div v-if="!appStore.sidebarCollapsed && repoStore.groups.length > 0">
-          <div class="mb-1 px-2 text-[11px] font-medium text-[var(--text-muted)]">
+          <div class="mb-1.5 px-2.5 text-[10.5px] font-medium tracking-[0.06em] text-[var(--text-muted)]/85">
             项目分组
           </div>
           <div class="space-y-[var(--gp-sidebar-item-gap)]">
@@ -362,22 +384,30 @@ onUnmounted(() => {
               v-for="(g, gIdx) in repoStore.groups"
               :key="g.id"
               type="button"
-              class="gp-pressable flex w-full items-center justify-between rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              class="gp-pressable group relative flex w-full items-center justify-between rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] transition-colors duration-150 ease-out"
+              :class="
+                route.path === '/repositories' && repoStore.activeQuery.groupId === g.id
+                  ? 'bg-[var(--surface-active)] font-semibold text-[var(--text-primary)]'
+                  : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+              "
               @click="navigateToGroup(g.id)"
             >
+              <span
+                v-if="route.path === '/repositories' && repoStore.activeQuery.groupId === g.id"
+                class="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-r-full bg-[var(--accent-cobalt)]"
+              />
               <div class="flex min-w-0 items-center gap-2.5">
-                <span
-                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px]"
-                  :style="{
-                    color: groupFolderColor(g.color, gIdx),
-                    backgroundColor: `color-mix(in srgb, ${groupFolderColor(g.color, gIdx)} 13%, transparent)`,
-                  }"
-                >
-                  <Folder class="h-3.5 w-3.5 shrink-0" />
-                </span>
+                <Folder
+                  class="h-4 w-4 shrink-0 opacity-80 transition-opacity duration-150 group-hover:opacity-100"
+                  :stroke-width="1.75"
+                  :style="{ color: groupFolderColor(g.color, gIdx) }"
+                />
                 <span class="truncate">{{ g.name }}</span>
               </div>
-              <span class="font-mono tabular-nums text-[10px] text-[var(--text-muted)]">
+              <span
+                v-if="g.repoCount > 0"
+                class="shrink-0 rounded-[var(--radius-pill)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono tabular-nums text-[10px] leading-none text-[var(--text-secondary)]"
+              >
                 {{ g.repoCount }}
               </span>
             </button>
@@ -389,28 +419,29 @@ onUnmounted(() => {
       <div class="border-t border-[var(--border-subtle)]/70 p-2">
         <button
           type="button"
-          class="gp-pressable flex w-full items-center gap-2.5 rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] font-medium transition-colors"
+          class="gp-pressable group relative flex w-full items-center gap-2.5 rounded-[var(--radius-item)] px-[var(--gp-sidebar-item-px)] py-[var(--gp-sidebar-item-py)] text-[12.5px] transition-colors duration-150 ease-out"
           :class="[
             route.path === '/settings'
-              ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]',
+              ? 'bg-[var(--surface-active)] font-semibold text-[var(--text-primary)]'
+              : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]',
             appStore.sidebarCollapsed ? 'justify-center px-0' : '',
           ]"
           :title="appStore.sidebarCollapsed ? '偏好设置' : undefined"
           @click="router.push('/settings')"
         >
           <span
-            class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px]"
-            :style="{
-              color: '#f59e0b',
-              backgroundColor:
-                route.path === '/settings'
-                  ? 'color-mix(in srgb, #f59e0b 20%, transparent)'
-                  : 'color-mix(in srgb, #f59e0b 11%, transparent)',
-            }"
-          >
-            <Settings class="h-3.5 w-3.5 shrink-0" />
-          </span>
+            v-if="route.path === '/settings' && !appStore.sidebarCollapsed"
+            class="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-r-full bg-[var(--accent-cobalt)]"
+          />
+          <Settings
+            class="h-4 w-4 shrink-0 transition-colors duration-150"
+            :stroke-width="1.75"
+            :class="
+              route.path === '/settings'
+                ? 'text-[var(--accent-cobalt)]'
+                : 'text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
+            "
+          />
           <span v-if="!appStore.sidebarCollapsed">偏好设置</span>
         </button>
       </div>
